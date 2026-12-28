@@ -1,0 +1,36 @@
+{
+  "name": "vspc-kasten-plugin-ui",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "config": {
+    "pluginId": "CD6578CDC57D4E27A4925ACDD8D763BF"
+  },
+  "scripts": {
+    "build": "webpack --mode=production",
+    "check-types": "node scripts/check-types.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@veeam-vspc/shared": "file:../../sdk-drop/extracted/npm_packages/veeam-vspc-shared-6.14.0.tgz",
+    "@veeam/components": "file:../../sdk-drop/extracted/npm_packages/uikit-components-6.18.3.tgz",
+    "@veeam/icons": "file:../../sdk-drop/extracted/npm_packages/icons-1.12.0.tgz",
+    "dayjs": "^1.10.4",
+    "deepmerge": "^4.2.2",
+    "dhondt": "^0.1.0",
+    "dompurify": "^3.2.3",
+    "rc-tree": "5.7.2",
+    "react-input-mask": "^2.0.4",
+    "react-router-dom": "6.26.0",
+    "rxjs": "7.8.1",
+    "typed-path": "^2.2.3"
+  },
+  "devDependencies": {
+    "@veeam-vspc/configs": "file:../../sdk-drop/extracted/npm_packages/veeam-vspc-configs-3.2.5.tgz",
+    "javascript-stringify": "2.1.0",
+    "strip-json-comments": "^3.1.1",
+    "typescript": "^5.0.4"
+  },
+  "browserslist": ["supports es6"]
+}

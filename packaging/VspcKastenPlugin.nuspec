@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+  <metadata>
+    <id>VspcKastenPlugin</id>
+    <version>0.1.0</version>
+    <authors>VSPC Kasten plugin community</authors>
+    <description>Community plugin, not supported by Veeam. Read-only view of Kasten K10 clusters in Veeam Service Provider Console.</description>
+    <icon>content\any\any\ui-content\favicon.png</icon>
+    <license type="expression">Apache-2.0</license>
+  </metadata>
+  <files>
+    <file src="content\**\*.*" target="content\" />
+  </files>
+</package>

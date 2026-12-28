@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>VspcKastenPlugin.Service</AssemblyName>
+    <RootNamespace>VspcKastenPlugin</RootNamespace>
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Service.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <SdkProtos>$(VspcSdkDir)/src/Service/Protos</SdkProtos>
+  </PropertyGroup>
+  <ItemGroup>
+    <Protobuf Include="$(SdkProtos)/PluginManager/*.proto;$(SdkProtos)/Users/Users.proto"
+              ProtoRoot="$(SdkProtos)" AdditionalImportDirs="$(SdkProtos)/PluginManager" GrpcServices="Both" />
+  </ItemGroup>
+
+  <Target Name="CheckVspcSdk" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(SdkProtos)/PluginManager/PluginRegistry.proto')"
+           Text="VSPC SDK not found. Extract Veeam.VSPC.Plugin.Template.zip (https://www.veeam.com/kb4311) into sdk-drop/extracted." />
+  </Target>
+
+</Project>

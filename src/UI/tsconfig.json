@@ -1,0 +1,13 @@
+{
+    "extends": "@veeam-vspc/configs/tsconfig.json",
+    "compilerOptions": {
+        "baseUrl": "./src",
+        "resolveJsonModule": true,
+        "skipLibCheck": true,
+        "strict": true
+    },
+    "include": [
+        "src/**/*.*",
+        "node_modules/@veeam-vspc/shared/global.d.ts"
+    ]
+}
