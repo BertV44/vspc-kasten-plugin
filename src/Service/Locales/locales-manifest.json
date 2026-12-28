@@ -1,0 +1,12 @@
+{
+  "PredefinedLanguages": [
+    "en",
+    "fr"
+  ],
+  "ServiceEntry": "service/overrides.json",
+  "PrefixPlaceholder": "{lang}",
+  "OriginPlaceholder": "{origin}",
+  "UiEntriesMap": {
+    "ui/common.json": "static/locales/{origin}/{lang}/other.json"
+  }
+}

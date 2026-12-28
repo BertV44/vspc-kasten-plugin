@@ -11,3 +11,6 @@ bin/
 obj/
 node_modules/
 build/
+
+# Written by the VSPC plugin SDK on the first build, from the csproj properties
+src/Service/plugin.manifest.xml

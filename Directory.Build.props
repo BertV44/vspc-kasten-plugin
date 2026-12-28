@@ -5,7 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- The .proto files belong to the Veeam SDK and are read from sdk-drop, never committed. -->
-    <VspcSdkDir Condition="'$(VspcSdkDir)' == ''">$(MSBuildThisFileDirectory)sdk-drop/extracted</VspcSdkDir>
+    <!-- The VSPC plugin SDK level. A plugin installs only on a VSPC server of the same major.minor.
+         Keep it equal to Veeam.VSPC.PluginSdk in global.json and to the packages in sdk-drop/extracted/redist. -->
+    <VspcPluginSdkVersion>9.4.0.37477</VspcPluginSdkVersion>
   </PropertyGroup>
 </Project>

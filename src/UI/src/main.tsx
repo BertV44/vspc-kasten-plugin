@@ -1,18 +1,22 @@
 import '@veeam-vspc/shared/styles';
-import React from 'react';
-import { createRoot } from 'react-dom/client';
-import { AppRoot, VspcAppContainer } from '@veeam-vspc/shared/components';
+import { configureUnsupportedBrowser } from '@veeam/unsupported-browser';
+import { AppRoot, startApp, VspcAppContainer } from '@veeam-vspc/shared/components';
 import type { AppRootProps } from '@veeam-vspc/shared/components';
-import { PluginCoreModule } from '@veeam-vspc/shared/vspc/core-modules';
+import { ExternalPluginCoreModule } from '@veeam-vspc/shared/vspc/core-modules';
+import { createRoot } from 'react-dom/client';
 
-import { coreModuleConfig, locale } from './configs/core-module-config';
+import { coreModuleConfig } from './configs/core-module-config';
 
-document.documentElement.lang = locale;
+configureUnsupportedBrowser({});
 
-const props: AppRootProps<PluginCoreModule> = { coreModule: new PluginCoreModule(coreModuleConfig) };
+const props: AppRootProps<ExternalPluginCoreModule> = { coreModule: new ExternalPluginCoreModule(coreModuleConfig) };
 
-createRoot(document.getElementById('root')!).render(
-    <AppRoot {...props}>
-        <VspcAppContainer />
-    </AppRoot>,
+// The portal owns the session and the token: the plugin never reads or writes them itself.
+startApp(
+    { companyPrefix: coreModuleConfig.companyPrefix, tokenManagerService: props.coreModule.tokenManagerService },
+    () => createRoot(document.getElementById('root')!).render(
+        <AppRoot {...props}>
+            <VspcAppContainer />
+        </AppRoot>,
+    ),
 );

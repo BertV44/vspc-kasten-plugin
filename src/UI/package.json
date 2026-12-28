@@ -1,36 +1,51 @@
 {
   "name": "vspc-kasten-plugin-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "config": {
-    "pluginId": "CD6578CDC57D4E27A4925ACDD8D763BF"
+    "pluginId": "cd6578cd-c57d-4e27-a492-5acdd8d763bf"
   },
   "scripts": {
-    "build": "webpack --mode=production",
-    "check-types": "node scripts/check-types.mjs",
-    "test": "node --test"
+    "build:production": "vite build",
+    "check-types": "tsc -p . --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@veeam-vspc/shared": "file:../../sdk-drop/extracted/npm_packages/veeam-vspc-shared-6.14.0.tgz",
-    "@veeam/components": "file:../../sdk-drop/extracted/npm_packages/uikit-components-6.18.3.tgz",
-    "@veeam/icons": "file:../../sdk-drop/extracted/npm_packages/icons-1.12.0.tgz",
-    "dayjs": "^1.10.4",
-    "deepmerge": "^4.2.2",
-    "dhondt": "^0.1.0",
-    "dompurify": "^3.2.3",
-    "rc-tree": "5.7.2",
-    "react-input-mask": "^2.0.4",
-    "react-router-dom": "6.26.0",
-    "rxjs": "7.8.1",
-    "typed-path": "^2.2.3"
+    "@veeam-vspc/shared": "file:../../sdk-drop/extracted/npm_packages/veeam-vspc-shared-7.3.64.tgz",
+    "@veeam/components": "file:../../sdk-drop/extracted/npm_packages/veeam-components-9.0.2.tgz",
+    "@veeam/icons": "file:../../sdk-drop/extracted/npm_packages/veeam-icons-2.35.0.tgz",
+    "@veeam/unsupported-browser": "file:../../sdk-drop/extracted/npm_packages/veeam-unsupported-browser-1.3.2.tgz",
+    "i18next": "^26.5.12",
+    "i18next-http-backend": "^4.0.10",
+    "i18next-resources-to-backend": "^1.2.4",
+    "mobx": "^6.16.1",
+    "mobx-react-lite": "^4.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^17.1.9",
+    "react-router-dom": "^7.18.5",
+    "styled-components": "^6.6.0"
   },
   "devDependencies": {
-    "@veeam-vspc/configs": "file:../../sdk-drop/extracted/npm_packages/veeam-vspc-configs-3.2.5.tgz",
-    "javascript-stringify": "2.1.0",
-    "strip-json-comments": "^3.1.1",
-    "typescript": "^5.0.4"
+    "@types/clone-deep": "^4.0.4",
+    "@types/lodash": "^4.17.28",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6",
+    "vite-plugin-csp-guard": "^4.0.1",
+    "vite-plugin-static-copy": "^4.1.1",
+    "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "@veeam/router": "file:../../sdk-drop/extracted/npm_packages/veeam-router-1.10.0.tgz",
+    "@veeam/ui-plugin-contract-vbr-vspc": "file:../../sdk-drop/extracted/npm_packages/veeam-ui-plugin-contract-vbr-vspc-3.9.0.tgz",
+    "@veeam/ui-plugin-core": "file:../../sdk-drop/extracted/npm_packages/veeam-ui-plugin-core-1.5.0.tgz",
+    "@veeam/ui-plugin-host": "file:../../sdk-drop/extracted/npm_packages/veeam-ui-plugin-host-1.2.3.tgz"
   },
   "browserslist": ["supports es6"]
 }

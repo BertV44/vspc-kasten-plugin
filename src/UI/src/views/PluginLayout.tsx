@@ -1,43 +1,33 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { observer } from 'mobx-react-lite';
-import {
-    GoBackButton,
-    NotificationBarWrapper,
-    PortalBodyLayout,
-    PortalHeader,
-    PortalLayout,
-    useGlobalAppData,
-    useGlobalContext,
-    useGlobalLang,
-} from '@veeam-vspc/shared/components';
-import { NavigationMenuState } from '@veeam-vspc/shared/generic/enums';
+import { GoBackButton } from '@veeam/components';
+import { PortalBodyLayout, PortalLayout, useGlobalAppData, useGlobalContext } from '@veeam-vspc/shared/components';
 import type { VspcAppRouteItem } from '@veeam-vspc/shared/components';
-
-import type { PluginLang } from '../configs/lang';
+import { NavigationMenuState } from '@veeam-vspc/shared/vspc/enums';
+import { useTranslation } from 'react-i18next';
 
 export interface PluginLayoutProps {
     currentPath?: string;
     items: VspcAppRouteItem[];
 }
 
-export const PluginLayout: React.FC<PluginLayoutProps> = observer(({ currentPath, items }) => {
-    const lang = useGlobalLang<PluginLang>();
+export const PluginLayout: React.FC<PluginLayoutProps> = observer(({ currentPath = '', items }) => {
+    const { t } = useTranslation();
     const appData = useGlobalAppData();
     const { getLoginPath } = useGlobalContext();
 
     return (
-        <PortalLayout currentPath={currentPath ?? ''}>
+        <PortalLayout currentPath={currentPath}>
             <PortalBodyLayout
-                currentPath={currentPath ?? ''}
+                currentPath={currentPath}
                 items={items}
-                header={<PortalHeader />}
                 portalSideMenuProps={{
                     renderHeader: () => (
                         <GoBackButton
-                            text={lang.GO_BACK}
-                            isCompact={appData.navigationMenuState === NavigationMenuState.Collapsed}
-                            onClick={(event: React.MouseEvent) => {
+                            text={t($ => $.GO_BACK)}
+                            compact={appData.navigationMenuState === NavigationMenuState.Collapsed}
+                            onClick={event => {
                                 event.preventDefault();
                                 window.location.assign(getLoginPath());
                             }}
@@ -45,9 +35,7 @@ export const PluginLayout: React.FC<PluginLayoutProps> = observer(({ currentPath
                     ),
                 }}
             >
-                <NotificationBarWrapper>
-                    <Outlet key={currentPath} />
-                </NotificationBarWrapper>
+                <Outlet key={currentPath} />
             </PortalBodyLayout>
         </PortalLayout>
     );

@@ -1,55 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import { useGlobalLang } from '@veeam-vspc/shared/components';
+import { useGlobalServices } from '@veeam-vspc/shared/components';
+import { useTranslation } from 'react-i18next';
 
-import { getMe } from '../api';
-import type { MeResult, RoleLookup } from '../api';
-import type { PluginLang } from '../configs/lang';
+import { getSession } from '../api';
+import type { SessionInfo } from '../api';
 
 export const ClustersPage: React.FC = () => {
-    const lang = useGlobalLang<PluginLang>();
-    const [result, setResult] = useState<MeResult>();
+    const { t } = useTranslation();
+    const { transportService } = useGlobalServices();
+    const [session, setSession] = useState<SessionInfo>();
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        getMe().then(setResult).catch(() => setFailed(true));
-    }, []);
+        getSession(transportService).then(setSession).catch(() => setFailed(true));
+    }, [transportService]);
 
-    const text = (key: string): string => (lang as unknown as Record<string, string>)[key] ?? key;
-    const lookup = ({ answered, role }: RoleLookup): string => (answered ? role ?? '-' : lang.NO_ANSWER);
-    const identity = result?.identity;
-
-    const rows: [string, string][] = result
-        ? [
-            [lang.HTTP_STATUS, String(result.status)],
-            [lang.REQUEST_FORM, result.form === 'portal' ? lang.FORM_PORTAL : lang.FORM_TOKEN_HEADER],
-            ...(identity
-                ? [
-                    [lang.IDENTITY_SOURCE, text(`SOURCE_${identity.source}`)],
-                    [lang.GRPC_LOOKUP, lookup(identity.grpc)],
-                    [lang.REST_LOOKUP, lookup(identity.rest)],
-                ] as [string, string][]
-                : []),
-        ]
-        : [];
+    const roleName = (role: string | null): string => {
+        switch (role) {
+            case 'Administrator':
+                return t($ => $.ROLE_ADMINISTRATOR);
+            case 'Operator':
+                return t($ => $.ROLE_OPERATOR);
+            default:
+                return role ?? '-';
+        }
+    };
 
     let message: string | undefined;
     if (failed) {
-        message = lang.REQUEST_FAILED;
-    } else if (!result) {
-        message = lang.LOADING;
-    } else if (!identity) {
-        message = result.code ? text(result.code) : lang.REQUEST_FAILED;
+        message = t($ => $.REQUEST_FAILED);
+    } else if (!session) {
+        message = t($ => $.CHECKING_ACCESS);
     }
+
+    const rows: [string, string][] = session
+        ? [
+            [t($ => $.USER_NAME), session.userName ?? '-'],
+            [t($ => $.GRPC_LOOKUP), roleName(session.role)],
+            [t($ => $.REST_LOOKUP), session.rest.answered ? roleName(session.rest.role) : t($ => $.NO_ANSWER)],
+        ]
+        : [];
 
     return (
         <div style={{ padding: 24 }}>
             <h1>Kasten K10</h1>
-            <p>{lang.COMMUNITY_NOTICE}</p>
+            <p>{t($ => $.COMMUNITY_NOTICE)}</p>
             {message && <p role="status">{message}</p>}
-            {identity && <p>{lang.YOUR_ROLE}: <strong>{text(`ROLE_${identity.role}`)}</strong></p>}
-            {result && (
+            {session && (
                 <>
-                    <h2>{lang.DIAGNOSTICS}</h2>
+                    <p>{t($ => $.YOUR_ROLE)}: <strong>{roleName(session.role)}</strong></p>
+                    <h2>{t($ => $.DIAGNOSTICS)}</h2>
                     <table>
                         <tbody>
                             {rows.map(([label, value]) => (

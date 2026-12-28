@@ -1,14 +1,11 @@
-import React from 'react';
-import { Icon } from '@veeam-vspc/shared/components';
-import { RouteLevels } from '@veeam-vspc/shared/vspc/stores';
-import { UserRole } from '@veeam-vspc/shared/vspc/models/web-ui';
+import { List, ListFilled } from '@veeam/icons';
 import type { UserConfigData } from '@veeam-vspc/shared/vspc/core';
+import type { UserRole } from '@veeam-vspc/shared/vspc/models/web-ui';
+import { RouteLevels } from '@veeam-vspc/shared/vspc/stores';
 
 import { ClustersPage } from '../views/ClustersPage';
 import { PluginLayout } from '../views/PluginLayout';
-import iconSrc from '../../public/favicon.png';
 
-/** Only portal administrators and operators get routes. The service enforces the same rule. */
 export const roleConfig = <T extends UserRole>(role: T): UserConfigData<T, any> => ({
     role,
     routes: [
@@ -22,7 +19,7 @@ export const roleConfig = <T extends UserRole>(role: T): UserConfigData<T, any> 
                     exact: true,
                     index: true,
                     component: ClustersPage,
-                    navIcon: () => <Icon src={iconSrc} />,
+                    navIcon: ({ active }) => (active ? <ListFilled /> : <List />),
                     level: RouteLevels.NavMenuItem,
                     navNameKey: 'CLUSTERS',
                 },

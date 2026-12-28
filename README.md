@@ -7,8 +7,9 @@ clusters. Administrators only, read-only.
 
 ## Status
 
-Early development. The current build is a hosting proof: it registers with VSPC and displays the role of
-the portal user. It does not read any Kasten cluster yet. **It has not been tested on a VSPC server.**
+Early development. Target: VSPC 9.4 (plugin SDK 9.4.0.37477). The current build is a hosting proof: it
+registers with VSPC and displays the role of the portal user. It does not read any Kasten cluster yet.
+**It has not been tested on a VSPC server.**
 
 ## Documentation
 

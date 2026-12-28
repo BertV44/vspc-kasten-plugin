@@ -1,26 +1,38 @@
 # Development and packaging
 
-The commands on this page were run on Linux (Ubuntu 24.04) with .NET SDK 10.0.116 and Node.js 22.24.0.
-Windows has not been tested.
+The commands on this page were run on macOS 27.3 (arm64) with .NET SDK 10.0.405, Node.js 22.24.0 and
+npm 11. Windows has not been tested. The package must be built on Windows (see below).
 
 ## Prerequisites
 
 - .NET SDK 10
-- Node.js 20.12.2 or later
-- The VSPC SDK: download "SDK & Plugin examples" from <https://www.veeam.com/kb4311> and extract
-  `Veeam.VSPC.Plugin.Template.zip` into `sdk-drop/extracted`.
+- Node.js 22 and npm 11 (npm 10 fails on the UI kit packages, see [SDK deviations](sdk-deviations.md))
+- The VSPC 9.4 SDK: download "SDK & Plugin examples" from <https://www.veeam.com/kb4311> and extract
+  the folder `Veeam.VSPC.Plugin.Template-9.4.0.37477` of the archive as `sdk-drop/extracted`, so that
+  `sdk-drop/extracted/redist` and `sdk-drop/extracted/npm_packages` exist.
 
-`sdk-drop/` is ignored by Git. The build reads the `.proto` files and the UI packages from it.
-The SDK is subject to Veeam's license terms. Never commit it.
+`sdk-drop/` is ignored by Git. `nuget.config` reads the `Veeam.*` NuGet packages from
+`sdk-drop/extracted/redist`, and `src/UI/package.json` reads the UI kit from
+`sdk-drop/extracted/npm_packages`. The SDK is subject to Veeam's license terms. Never commit it.
+
+Optional: the manifest validator, which the build then runs on every build.
+
+```bash
+dotnet tool update --global Veeam.VSPC.Plugin.Tool --version 9.4.0.37477
+```
+
+```bash
+vspc-plugin validate src/Service/plugin.manifest.xml
+```
 
 ## Build the UI
 
 ```bash
 cd src/UI
-npm ci
+npx --yes npm@11 ci
 npm run check-types
 npm test
-npm run build
+npm run build:production
 ```
 
 ## Test the service
@@ -29,8 +41,13 @@ npm run build
 dotnet test tests/Service.Tests
 ```
 
-The integration tests start the real service against a fake Plugin Registry, Users service and REST API.
-They do not replace a test on a VSPC server.
+The tests start the real plugin host from the SDK testing package, without VSPC. They check the
+service routes, the refusal of a forged `X-User-Uid` without VSPC's certificate, and which roles get the
+session endpoint. They do not replace a test on a VSPC server.
+
+The first build writes `src/Service/plugin.manifest.xml` from the properties of `Service.csproj`. Git
+ignores it. After a change of `PluginId`, `PluginProductName` or `PluginHttpPort`, delete it and build
+again.
 
 ## Build the package
 
@@ -38,8 +55,16 @@ They do not replace a test on a VSPC server.
 node packaging/build.mjs
 ```
 
-The package is written to `build/`. To sign it, set `VSPC_SIGN_CERT` to a `.p12` file and
-`VSPC_SIGN_PASSWORD` to its password. `VSPC_SIGN_TIMESTAMPER` optionally sets a timestamp server.
+The script builds the UI, then runs `VspcPack`, which writes the manifest, the nuspec with its
+dependency on `Veeam.VSPC.Plugin.SDK` 9.4.0.37477, `rest-specification/api.json` and the localization
+bundles. The package is written to `build/`.
+
+Run it on Windows. `VspcPack` packs the build output of the service as is, so a package built on macOS
+or Linux has no `VspcKastenPlugin.Service.exe` and cannot run on a Windows VSPC server. The script warns
+when it runs elsewhere.
+
+To sign the package, set `VSPC_SIGN_CERT` to a `.p12` file and `VSPC_SIGN_PASSWORD` to its password.
+`VSPC_SIGN_TIMESTAMPER` optionally sets a timestamp server.
 
 A self-signed certificate for test servers:
 
@@ -59,5 +84,9 @@ Keep the certificate and its password outside the repository.
 
 ## Translations
 
-UI texts are in `src/UI/src/locales/`. `npm test` fails when a key or a variable differs between
-`en.json` and `fr.json`.
+UI texts are in `src/UI/src/locales/<lang>/other.json`. The English file must hold every key that the
+shared UI components read: `npm run check-types` fails otherwise. `npm test` fails when a key or a
+variable differs between English and French.
+
+French reaches the package through the service: `src/Service/Locales/locales-manifest.json` lists the
+languages, and the bundle builder takes their UI texts from the UI build.

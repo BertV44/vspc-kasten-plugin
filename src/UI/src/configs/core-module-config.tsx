@@ -1,39 +1,30 @@
-import React from 'react';
 import type { PluginCoreModuleConfig } from '@veeam-vspc/shared/vspc/core-modules';
-import { getPortalHomeUrl } from '@veeam-vspc/shared/vspc/helpers';
 import { CompanyPrefixes, VeeamVspcProductPrefixes } from '@veeam-vspc/shared/vspc/enums';
+import { getPortalHomeUrl } from '@veeam-vspc/shared/vspc/helpers';
 import { UserRole } from '@veeam-vspc/shared/vspc/models/web-ui';
-import { ICON_SIZES, ProductLogoVSPC } from '@veeam-vspc/shared/icons';
+import { ICON_SIZES, Widgets } from '@veeam/icons';
+import i18n from 'i18next';
 
-import { resolveLocale } from './lang';
-
-export const locale = resolveLocale(navigator.languages);
+import { configureI18n } from './i18n';
 
 export const coreModuleConfig: PluginCoreModuleConfig = {
-    restPrefix: '/api/v3',
-    baseUrl: '/uiapi',
     companyPrefix: CompanyPrefixes.VeeamVspc,
+    // A storage key: never change it.
     productPrefix: 'KastenPlugin' as VeeamVspcProductPrefixes,
+    // The portal's public REST API. Plugin calls skip it (see api.ts).
+    restPrefix: '/api/v3',
+    tokenManagerConfig: { companyPrefix: CompanyPrefixes.VeeamVspc },
     getLoginPath: (returnUrl?: string) => getPortalHomeUrl('/config/plugins')(returnUrl),
     configuratorConfig: {
+        // Only the provider's administrators and operators. The service enforces the same rule.
         allRolesPaths: {
-            [UserRole.PortalAdministrator]: () =>
-                import('./roles').then(file => file.roleConfig(UserRole.PortalAdministrator)),
-            [UserRole.PortalOperator]: () =>
-                import('./roles').then(file => file.roleConfig(UserRole.PortalOperator)),
+            [UserRole.PortalAdministrator]: () => import('./roles').then(file => file.roleConfig(UserRole.PortalAdministrator)),
+            [UserRole.PortalOperator]: () => import('./roles').then(file => file.roleConfig(UserRole.PortalOperator)),
         },
     },
-    langConfig: {
-        defaultLocale: locale,
-        allLangPaths: {
-            en: () => import('../locales/en.json').then(file => file.default),
-            fr: () => import('../locales/fr.json').then(file => file.default),
-        },
-    },
-    fileTransportConfig: { authorizationCodeProps: { queryKey: 'x-authorization-code' } },
+    langConfig: { i18nPromise: configureI18n(i18n) },
     defaultAppData: {
-        locale,
-        portalLogo: <ProductLogoVSPC size={ICON_SIZES.xl} />,
+        portalLogo: <Widgets size={ICON_SIZES.xl} />,
         fixedPortalName: 'Kasten K10',
         defaultPortalName: 'Kasten K10',
     },

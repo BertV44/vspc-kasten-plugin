@@ -1,6 +1,7 @@
-import en from '../locales/en.json';
+import type { AssertLangTexts, BaseLang } from '@veeam-vspc/shared/vspc/interfaces';
 
-export type PluginLang = typeof en;
+import type en from '../locales/en/other.json';
+
 export type Locale = 'en' | 'fr';
 
 /** First supported language of navigator.languages, English otherwise. */
@@ -13,3 +14,6 @@ export const resolveLocale = (languages: readonly string[]): Locale => {
     }
     return 'en';
 };
+
+// Fails the type check when the English file lacks a key that the shared components read.
+export type PluginLang = AssertLangTexts<typeof en> & BaseLang;

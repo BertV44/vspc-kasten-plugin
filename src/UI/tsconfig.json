@@ -1,13 +1,25 @@
 {
-    "extends": "@veeam-vspc/configs/tsconfig.json",
-    "compilerOptions": {
-        "baseUrl": "./src",
-        "resolveJsonModule": true,
-        "skipLibCheck": true,
-        "strict": true
-    },
-    "include": [
-        "src/**/*.*",
-        "node_modules/@veeam-vspc/shared/global.d.ts"
-    ]
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "target": "ESNext",
+    "module": "ESNext",
+    "lib": ["dom", "esnext", "DOM.Iterable"],
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "strict": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "useDefineForClassFields": true,
+    "experimentalDecorators": true,
+    "types": ["vite/client"]
+  },
+  "include": [
+    "src/**/*",
+    "test/**/*",
+    "vite.config.ts",
+    "node_modules/@veeam-vspc/shared/global.d.ts",
+    "node_modules/@veeam-vspc/shared/axios.d.ts"
+  ]
 }

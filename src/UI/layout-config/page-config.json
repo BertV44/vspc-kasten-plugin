@@ -1,0 +1,17 @@
+{
+    "version": "9.4.0.0",
+    "title": "Kasten K10",
+    "internals": [
+        {
+            "roles": ["PortalAdministrator", "PortalOperator"],
+            "location": {
+                "pathFromRoot": ["plugins"],
+                "pagePath": "kastenK10"
+            },
+            "innerRouting": true,
+            "groupId": "Catalog",
+            "groupTitle": "PLUGIN_LIBRARY",
+            "groupKey": "kastenK10"
+        }
+    ]
+}
