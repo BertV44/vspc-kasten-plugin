@@ -1,0 +1,13 @@
+# Proprietary Veeam SDK, never commit
+sdk-drop/
+
+# Certificates and per-install VSPC credentials
+*.p12
+*.pfx
+*_communication.*
+
+# Build output
+bin/
+obj/
+node_modules/
+build/

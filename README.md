@@ -1,1 +1,1 @@
-# vsoc-kasten-plugin
+# vspc-kasten-plugin
