@@ -3,7 +3,7 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
-## 0.5.0 (unreleased)
+## 0.5.0
 
 - Settings page and API: `GET /api/v1/kasten/settings` (Administrator, Operator) and
   `PUT /api/v1/kasten/settings` (Portal Administrator, audited with the fields that moved). The

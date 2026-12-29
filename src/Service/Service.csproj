@@ -21,7 +21,7 @@
     <Description>Community plugin, not supported by Veeam. Read-only view of Kasten K10 clusters in Veeam Service Provider Console.</Description>
 
     <PluginInheritsProductVersion>false</PluginInheritsProductVersion>
-    <PluginVersion>0.4.0</PluginVersion>
+    <PluginVersion>0.5.0</PluginVersion>
     <PluginUseDb>false</PluginUseDb>
     <!-- The service reads the VSPC companies and reports billing usage through the REST API and the Billing service with
          the plugin API key: VSPC creates it at install for the user who installs the plugin (serviceApiKeyObtainMethod).

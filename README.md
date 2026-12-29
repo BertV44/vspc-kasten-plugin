@@ -13,15 +13,22 @@ Author: Bertrand Castagnet ([BertV44](https://github.com/BertV44)).
 
 ## What it does
 
-- Keeps a list of Kasten K10 clusters, each with a read-only ServiceAccount token.
+- Keeps a list of Kasten K10 clusters, each with a read-only ServiceAccount token; a Test button checks
+  a cluster before it is saved.
 - Reads the state of each cluster through the Kubernetes API: policies, location and infrastructure
-  profiles, latest Kasten report (version, licensing, compliance) and recent run, backup and export
-  actions.
-- Reads every cluster every 5 minutes and rates it Healthy, Warning or Critical, with the reasons.
+  profiles, latest Kasten report (version, licensing, compliance), recent run, backup and export
+  actions, and the freshness of the restore points of each application namespace.
+- Reads every cluster every 5 minutes and rates it Healthy, Warning or Critical, with the reasons;
+  keeps a 30-day history with 7 and 30-day trends.
+- Raises one VSPC alarm per cluster in Warning or Critical, and optionally one per failed policy;
+  resolves them when the cluster recovers.
 - Warns before a token expires, and shows on the VSPC plugin card when a cluster cannot be read.
-- Raises one VSPC alarm per cluster in Warning or Critical, and resolves it when the cluster recovers.
-- One page in the portal: the clusters with their health, the details of each cluster, and the add,
-  edit and remove dialogs for the Portal Administrator. English and French.
+- Clusters page, details panel and Settings page in the plugin, a summary in the portal's Home menu.
+  English and French.
+- Optional: a cluster can be linked to a VSPC company (alarms and audit under that company), a daily
+  summary e-mail, and billing of the protected namespaces through VSPC subscription plans. E-mail and
+  billing are off by default.
+- The configuration backup carries the clusters without their tokens.
 
 ## Requirements
 
