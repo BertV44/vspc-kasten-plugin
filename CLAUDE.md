@@ -41,7 +41,10 @@ Administrators only, strictly read-only. Community project, not supported by Vee
   mapped. Cluster changes: Portal Administrator only. Clusters are excluded from configuration backup.
 - Clusters are read by an SDK job into an in-memory cache; pages and the plugin card read the cache.
   Health rules: `docs/health-rules.md`. The plugin card reports plugin problems only, not backup state.
-- No alarms in V1.
+- One VSPC alarm per cluster (`kasten.cluster-health`), raised with its health and resolved when
+  healthy or removed. Knowledge texts in English. No update stream listener: the next read reopens an
+  alarm resolved while its problem lasts.
+- UI component tests use Testing Library (approved dev dependency), in jsdom.
 - README names the author: Bertrand Castagnet (BertV44). `mockup/` holds a static mockup and its PNG
   captures, with illustrative data; it is not the UI and must say so.
 - TLS to clusters: CA saved per cluster (no SDK thumbprint pin), redirects off, GET-only guard.

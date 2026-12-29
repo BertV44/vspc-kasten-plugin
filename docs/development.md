@@ -36,9 +36,12 @@ npm run build:production
 ```
 
 The UI tests (`npm test`) check the locale files, the form checks of the cluster dialog and the
-reading of the service's error body. The pages themselves are not tested in a browser: the UI kit
-needs the VSPC portal to sign in, and component tests would need Testing Library, which the project
-does not use. The service test `UiContractTests` checks the JSON names that `src/UI/src/api.ts` reads.
+reading of the service's error body, and, with Testing Library in jsdom, the Clusters page (the
+overview call, the actions by role, the community notice), the cluster dialog (the body sent, the
+saved token kept, the token asked again, the service's reason shown) and the details panel. The API is
+mocked; jsdom has no layout, so the grids draw no rows. The first run transforms the UI kit and takes
+about a minute and a half. The service test `UiContractTests` checks the JSON names that
+`src/UI/src/api.ts` reads.
 
 ## Test the service
 

@@ -3,6 +3,15 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
+## 0.4.0
+
+- One VSPC alarm per cluster, Kasten cluster health: a warning for Warning, an error for Critical,
+  resolved when the cluster is healthy or removed. The plugin card shows Configuration failed when the
+  cluster alarms already tell its issues.
+- The cluster dialog now refuses to save a new address or CA without the token typed again; the
+  service already refused it.
+- UI component tests with Testing Library.
+
 ## 0.3.0
 
 First complete version.

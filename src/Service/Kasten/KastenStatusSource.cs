@@ -34,12 +34,14 @@ public sealed class KastenStatusSource(
 
         var now = time.GetUtcNow();
         var issues = new List<PluginStatusIssue>();
+        var alarmed = new HashSet<PluginStatusIssue>();
         foreach (var cluster in clusters)
         {
             var token = TokenExpiry.Describe(cluster, options.Value, now);
             var status = cache.Get(cluster.Id);
             var reasons = status is null ? [] : ClusterHealthRules.Evaluate(status, token, options.Value, now).Reasons;
             var detectedAt = status?.CheckedAt ?? now;
+            var first = issues.Count;
 
             if (reasons.Contains(HealthReason.TokenRejected) || token.State == TokenState.Expired)
             {
@@ -58,6 +60,12 @@ public sealed class KastenStatusSource(
             {
                 issues.Add(new PluginStatusIssue(ReadIncompleteCode, $"Part of the cluster {cluster.Name} cannot be read.", PluginIssueLevel.Warning, detectedAt));
             }
+
+            // The cluster alarm names every reason of the cluster, so it tells these issues too.
+            if (cache.IsAlarmed(cluster.Id))
+            {
+                alarmed.UnionWith(issues.Skip(first));
+            }
         }
 
         if (jobs.Get(nameof(ClusterStatusJob)) is { LastError: { Length: > 0 } error } job)
@@ -67,6 +75,8 @@ public sealed class KastenStatusSource(
 
         return issues.Count == 0
             ? new PluginStatusReport(PluginConfigurationStatus.Configured, $"{clusters.Count} Kasten clusters configured.", [])
-            : new PluginStatusReport(PluginConfigurationStatus.ConfiguredWithIssues, "Some Kasten clusters need attention.", issues);
+            // ConfigurationFailed when every issue has an alarm that VSPC took, so that VSPC does not raise
+            // its "Plugin state" alarm for the same problem; ConfiguredWithIssues otherwise.
+            : new PluginStatusReport(PluginStatusState.Of(issues, alarmed.Contains), "Some Kasten clusters need attention.", issues);
     }
 }

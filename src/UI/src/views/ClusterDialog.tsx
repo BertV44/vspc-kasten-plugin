@@ -79,11 +79,17 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
         validator.validate('kastenNamespace').string().required().maxLength(63).match(namespacePattern, t($ => $.NAMESPACE_INVALID));
         // Changing the address or the CA needs the token again: the service refuses it otherwise.
         const scopeChanged = saved !== undefined && tokenScopeChanged(saved, data);
+        // The mask stands for the saved token: it passes required(), so a change of scope checks it here.
         validator
             .validate('token')
-            .password(scopeChanged ? undefined : defaultMaskPlaceholder)
-            .required(scopeChanged ? t($ => $.TOKEN_AGAIN) : undefined)
-            .check(token => (/\s/.test(token) ? t($ => $.TOKEN_INVALID) : ''));
+            .password(defaultMaskPlaceholder)
+            .required()
+            .check(token => {
+                if (scopeChanged && token === defaultMaskPlaceholder) {
+                    return t($ => $.TOKEN_AGAIN);
+                }
+                return /\s/.test(token) ? t($ => $.TOKEN_INVALID) : '';
+            });
         validator
             .validate('caCertificatePem')
             .string()

@@ -19,6 +19,7 @@ Author: Bertrand Castagnet ([BertV44](https://github.com/BertV44)).
   actions.
 - Reads every cluster every 5 minutes and rates it Healthy, Warning or Critical, with the reasons.
 - Warns before a token expires, and shows on the VSPC plugin card when a cluster cannot be read.
+- Raises one VSPC alarm per cluster in Warning or Critical, and resolves it when the cluster recovers.
 - One page in the portal: the clusters with their health, the details of each cluster, and the add,
   edit and remove dialogs for the Portal Administrator. English and French.
 

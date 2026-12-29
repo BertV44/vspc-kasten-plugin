@@ -27,8 +27,8 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 
 | # | Template behavior | Project behavior |
 |---|---|---|
-| 10 | Sample pages, wizards, settings, jobs, alarms, billing, agent half | One page, Clusters (grid, details side panel, add and edit dialog), one job, the status source. No alarm, billing or agent half |
-| 11 | UI tests with Testing Library, i18next hot reload in development | Vitest for the locale files and the pure UI logic, no component tests (no Testing Library dependency). No development server setup |
+| 10 | Sample pages, wizards, settings, jobs, alarms, billing, agent half | One page, Clusters (grid, details side panel, add and edit dialog), one job, the status source, one alarm template. No billing or agent half |
+| 11 | UI tests with Testing Library, i18next hot reload in development | Vitest with Testing Library in jsdom for the page, the dialog and the panel, plus plain tests for the locale files and the form checks. No development server setup |
 | 12 | Template configuration files carry no license | Not copied. The project's own files cover the same settings |
 | 20 | The template's `usePluginApi`, `errorMessage`, `StatusCell` and `GridDateColumn` | Written again for this plugin in `src/UI/src/api.ts`, `errors.ts` and `views/status.tsx`, from the rules of the SDK UI docs |
 
@@ -68,7 +68,10 @@ the plugin fail at the first call, not fall back to the SDK default.
 - VSPC calls the purge endpoint before uninstall. The SDK empties the plugin data directory.
 - The SDK 9.4.0 brings transitive packages with known vulnerabilities. `Service.csproj` pins patched
   versions, as the template does.
-- The SDK exposes plugin alarms (`IPluginAlarmTemplateSource`). Out of V1 scope, relevant to V2 alerts.
+- Plugin alarms: one template, `kasten.cluster-health`. Its knowledge texts are English only: the
+  service has no localization resources. The template listens to no alarm update stream
+  (`SubscribeUpdatesAsync`); an alarm that an operator resolves while its problem lasts comes back at
+  the next read, as the SDK rules describe. The plugin offers no alarm switch.
 - `[PluginSecret]` encrypts only a `string` property placed directly on the registered type. A token in
   a list inside a settings object would be stored in clear text. This is why the clusters are
   connections, one per cluster, and not a list in the settings.

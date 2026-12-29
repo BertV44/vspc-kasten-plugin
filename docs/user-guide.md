@@ -83,14 +83,21 @@ oc -n kasten-io create token vspc-kasten-reader --duration=2160h
 kubectl -n kasten-io create token vspc-kasten-reader --duration=2160h
 ```
 
+## Alarms
+
+Each cluster has one alarm on the VSPC alarm tab, **Kasten cluster health**. It is raised as a warning
+when the cluster is in Warning, as an error when it is Critical, with the reasons in its description,
+and it resolves itself when the cluster is healthy again. Removing a cluster resolves its alarm. The
+alarm follows the reads of the plugin: within 5 minutes, or at once with Refresh.
+
 ## The plugin card
 
-The card on the Plugins page reports the plugin's own problems, which also raise the VSPC alarm
-"Plugin state": no cluster configured, a cluster that cannot be read, a token that is expired, rejected
-or expiring. A failed backup on a cluster shows on the Clusters page only.
+The card on the Plugins page reports the plugin's own problems: no cluster configured, a cluster that
+cannot be read, a token that is expired, rejected or expiring. When the cluster alarm already tells
+these problems, the card shows Configuration failed without a second "Plugin state" alarm.
 
 ## What the plugin does not do
 
 - It never starts, changes or deletes anything on a cluster: its ServiceAccount can only read.
-- It raises no alarm of its own and sends no e-mail.
+- It sends no e-mail of its own (VSPC notifies about its alarms as configured in VSPC).
 - It reads no Prometheus metrics and no restore point.

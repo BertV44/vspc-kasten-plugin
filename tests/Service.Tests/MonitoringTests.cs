@@ -1,5 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Status;
 using Veeam.VSPC.Plugin.SDK.Testing;
 using VspcKastenPlugin.Controllers;
@@ -80,8 +82,10 @@ public sealed class StatusJobTests(TrustedPluginHost host) : IClassFixture<Trust
         Assert.Equal([HealthReason.ClusterUnreadable], unreachable.Health.Reasons);
 
         // The card: the unreadable cluster and the token to renew, not the failed backup on the cluster.
+        // Each cluster has an alarm that VSPC took, which tells these issues: ConfigurationFailed, so that
+        // VSPC does not raise its "Plugin state" alarm for the same problems.
         var card = await StatusSource.GetStatusAsync();
-        Assert.Equal(PluginConfigurationStatus.ConfiguredWithIssues, card.Status);
+        Assert.Equal(PluginConfigurationStatus.ConfigurationFailed, card.Status);
         Assert.Equal(
             [(KastenStatusSource.TokenExpiringCode, PluginIssueLevel.Warning), (KastenStatusSource.ClusterUnreadableCode, PluginIssueLevel.Error)],
             card.Issues.Select(issue => (issue.Code, issue.Level)).OrderBy(issue => issue.Level));
@@ -240,4 +244,80 @@ public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<Trus
 
         Assert.Equal("Critical", At(row, "health", "state").GetString());
     }
+}
+
+[Collection(PluginHostCollection.Name)]
+public sealed class ClusterAlarmTests(TrustedPluginHost host) : IClassFixture<TrustedPluginHost>
+{
+    [Fact]
+    public void The_template_is_stable_and_the_id_has_no_colon()
+    {
+        var template = Assert.Single(new ClusterAlarmTemplates().Build());
+        Assert.Equal("kasten.cluster-health", template.TemplateId);
+        var id = ClusterAlarmTemplates.ActivationId(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"));
+        Assert.Equal("kasten.cluster-health.0f8fad5bd9cb469fa16570867728950e", id);
+        Assert.DoesNotContain(':', id);
+    }
+
+    [Fact]
+    public async Task A_critical_cluster_raises_an_error_and_a_healthy_read_resolves_it()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var healthy = false;
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, context =>
+            healthy ? HealthyCluster(now)(context) : KastenSamples.Cluster(now)(context));
+        var added = await host.CreateAsync(new ClusterInput("alarmed", cluster.Endpoint(), null, KastenSamples.Token(now.AddDays(60)), TestPki.Shared.CaPem));
+        var activationId = ClusterAlarmTemplates.ActivationId(added.Id);
+
+        await host.RefreshAsync(added.Id);
+
+        await host.Alarms.Received(1).ActivateAsync(
+            activationId,
+            ClusterAlarmTemplates.ClusterHealthTemplateId,
+            "Kasten cluster alarmed: Critical",
+            PluginAlarmSeverity.Error,
+            Arg.Is<string>(text => text.Contains("Actions failed") && text.Contains("A profile does not validate")),
+            added.Id.ToString(),
+            "alarmed",
+            ClusterAlarmTemplates.ObjectType,
+            null,
+            Arg.Any<DateTimeOffset?>(),
+            Arg.Any<CancellationToken>());
+
+        healthy = true;
+        await host.RefreshAsync(added.Id);
+        await host.Alarms.Received(1).ResolveAsync(activationId, Arg.Any<string>(), Arg.Any<CancellationToken>());
+
+        host.Alarms.ClearReceivedCalls();
+        using (await host.SendAsync(HttpMethod.Delete, $"{Api.Clusters}/{added.Id}", PluginTestUsers.ProviderAdmin))
+        {
+        }
+
+        await host.Alarms.Received(1).ResolveAsync(activationId, Arg.Is<string>(text => text.Contains("removed")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task A_failed_alarm_call_does_not_fail_the_read()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(now));
+        var added = await host.CreateAsync(new ClusterInput("refused", cluster.Endpoint(), null, KastenSamples.Token(now.AddDays(60)), TestPki.Shared.CaPem));
+        host.Alarms
+            .ActivateAsync(ClusterAlarmTemplates.ActivationId(added.Id), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<PluginAlarmSeverity>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns<Task>(_ => throw new InvalidOperationException("VSPC did not answer"));
+
+        var detail = await host.RefreshAsync(added.Id);
+
+        Assert.Equal(HealthState.Critical, detail.Health.State);
+        Assert.False(host.Services.GetRequiredService<ClusterStatusCache>().IsAlarmed(added.Id));
+    }
+
+    /// <summary>The sample cluster without its failed backup and its failed profile.</summary>
+    private static Func<Microsoft.AspNetCore.Http.HttpContext, Task> HealthyCluster(DateTimeOffset now) => context => context.Request.Path.Value switch
+    {
+        KastenSamples.ProfilesPath => KastenSamples.WriteListAsync(context, [KastenSamples.Profiles()[0]!.DeepClone()]),
+        KastenSamples.BackupActionsPath => KastenSamples.WriteListAsync(context, [KastenSamples.BackupActions(now)[0]!.DeepClone()]),
+        _ => KastenSamples.Cluster(now)(context),
+    };
 }

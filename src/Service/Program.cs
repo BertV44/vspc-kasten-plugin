@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Http;
+using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Auth;
 using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Hosting;
@@ -54,6 +55,10 @@ builder.Services.AddSingleton<ClusterStatusReader>();
 builder.Services.AddSingleton<ClusterStatusCache>();
 builder.Services.AddPluginJob<ClusterStatusJob>(ClusterStatusJob.Interval, ClusterStatusJob.InitialDelay);
 builder.Services.AddSingleton<IPluginStatusSource, KastenStatusSource>();
+
+// One VSPC alarm per cluster, raised and resolved with its health. The SDK registers the template.
+builder.Services.AddSingleton<IPluginAlarmTemplateSource, ClusterAlarmTemplates>();
+builder.Services.AddSingleton<ClusterAlarms>();
 
 // The client for the cluster APIs. A short timeout and few attempts keep a status read inside the
 // 30 seconds that VSPC waits for a proxied request.

@@ -47,6 +47,27 @@ Tested on the test cluster (OpenShift 4.22, Kasten 9.0.13): `Healthy`. The other
 with simulated answers only. Kasten documents the states `Failed` and `AttemptFailed`; the license
 status values other than `Valid` were not seen.
 
+## Alarms
+
+Each cluster has one VSPC alarm, **Kasten cluster health**, that follows its state after every read
+(by the job or by Refresh):
+
+| State | Alarm |
+|---|---|
+| Critical | Raised with the severity Error |
+| Warning | Raised with the severity Warning |
+| Healthy | Resolved |
+| Unknown (not read yet) | Unchanged |
+
+- Activation id `kasten.cluster-health.<cluster id>`, so a restart or a new read updates the same alarm.
+- Object: the cluster (type `Kasten cluster`, its name and id). No organization: the clusters belong to
+  the provider.
+- The description lists the reasons in English; the alarm name ends with the state.
+- Removing a cluster from the plugin resolves its alarm.
+- An operator who resolves an alarm while the problem lasts sees it again at the next read, within
+  5 minutes.
+- A refused or failed alarm call is logged and never fails the read.
+
 ## The plugin card
 
 The card on the Plugins page of VSPC tells the problems of the plugin, not the state of the backups,
@@ -60,5 +81,8 @@ because VSPC raises its built-in alarm "Plugin state" from it:
 | `kasten.read-incomplete` | Warning | Part of a cluster cannot be read |
 | `kasten.status-job-failed` | Error | The last run of the job failed |
 
-No cluster gives `NotConfigured`; any issue gives `ConfiguredWithIssues`; otherwise `Configured`.
-A failed backup on a cluster shows on the plugin pages only.
+No cluster gives `NotConfigured`; no issue gives `Configured`. With issues, the state is
+`ConfigurationFailed` when the alarm of every cluster concerned was taken by VSPC (the cluster alarm
+already tells them, and VSPC raises no "Plugin state" alarm for that state), and `ConfiguredWithIssues`
+otherwise. A failed backup on a cluster is told by the cluster alarm and the plugin pages, not by the
+card.

@@ -145,7 +145,9 @@ Record the result of each check, with the VSPC version.
 | Add a cluster with its token and CA | Health "Not read yet", then a state within 5 minutes, or at once with Refresh |
 | Edit with a new address and no token | Refused: "enter the token again" |
 | Details of a cluster | Report, actions, policies and profiles of the cluster |
-| Plugin card with a cluster that cannot be read | Configured with issues, the cluster named |
+| Plugin card with a cluster that cannot be read | Configuration failed, the cluster named, and its alarm |
+| Alarm tab with a Critical cluster | Kasten cluster health, severity Error, object the cluster, reasons in the description |
+| Refresh after the cluster is fixed, or Remove | The alarm is resolved |
 | `GET /api/v1/kasten/session` (hosting check) | The same role over gRPC and over REST |
 | UI language | English, French when the browser or the portal is in French |
 | Log download from the portal | ZIP file |

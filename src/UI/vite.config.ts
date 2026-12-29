@@ -41,7 +41,11 @@ export default defineConfig(({ mode }) => ({
         }),
     ],
     test: {
+        // Plain tests run in node; a component test asks for jsdom in its first line.
         environment: 'node',
-        include: ['test/**/*.test.ts'],
+        include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
+        setupFiles: ['test/setup.ts'],
+        // The UI kit ships ESM that imports CSS: Vitest has to transform it.
+        server: { deps: { inline: ['@veeam', '@veeam-vspc'] } },
     },
 }));

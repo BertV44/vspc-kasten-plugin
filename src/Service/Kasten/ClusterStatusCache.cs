@@ -13,20 +13,33 @@ namespace VspcKastenPlugin.Kasten;
 public sealed class ClusterStatusCache
 {
     private readonly ConcurrentDictionary<Guid, ClusterStatus> _statuses = new();
+    private readonly ConcurrentDictionary<Guid, bool> _alarmed = new();
 
     public ClusterStatus? Get(Guid clusterId) => _statuses.GetValueOrDefault(clusterId);
 
     public void Set(ClusterStatus status) => _statuses[status.Id] = status;
 
-    public void Remove(Guid clusterId) => _statuses.TryRemove(clusterId, out _);
-
-    /// <summary>Drops the statuses of clusters that are no longer configured.</summary>
-    public void KeepOnly(IReadOnlyCollection<Guid> clusterIds)
+    public void Remove(Guid clusterId)
     {
-        foreach (var id in _statuses.Keys.Except(clusterIds))
+        _statuses.TryRemove(clusterId, out _);
+        _alarmed.TryRemove(clusterId, out _);
+    }
+
+    /// <summary>Whether VSPC took the last alarm of the cluster, which then tells its problems.</summary>
+    public bool IsAlarmed(Guid clusterId) => _alarmed.GetValueOrDefault(clusterId);
+
+    public void SetAlarmed(Guid clusterId, bool alarmed) => _alarmed[clusterId] = alarmed;
+
+    /// <summary>Drops the clusters that are no longer configured and returns their ids.</summary>
+    public IReadOnlyList<Guid> KeepOnly(IReadOnlyCollection<Guid> clusterIds)
+    {
+        var removed = _statuses.Keys.Union(_alarmed.Keys).Except(clusterIds).ToList();
+        foreach (var id in removed)
         {
-            _statuses.TryRemove(id, out _);
+            Remove(id);
         }
+
+        return removed;
     }
 }
 
@@ -38,6 +51,7 @@ public sealed class ClusterStatusJob(
     IPluginConnectionStore<KastenCluster> store,
     ClusterStatusReader reader,
     ClusterStatusCache cache,
+    ClusterAlarms alarms,
     IOptions<KastenOptions> options,
     ILogger<ClusterStatusJob> logger) : IPluginJob
 {
@@ -47,12 +61,20 @@ public sealed class ClusterStatusJob(
     public async Task RunAsync(CancellationToken ct)
     {
         var clusters = await store.ListAsync(PluginOwners.Provider, ct);
-        cache.KeepOnly([.. clusters.Select(cluster => cluster.Id)]);
+        foreach (var removed in cache.KeepOnly([.. clusters.Select(cluster => cluster.Id)]))
+        {
+            await alarms.ResolveRemovedAsync(removed, null, ct);
+        }
 
         await Parallel.ForEachAsync(
             clusters.Where(cluster => cluster.IsComplete),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.ParallelReads), CancellationToken = ct },
-            async (cluster, token) => cache.Set(await reader.ReadAsync(cluster, token)));
+            async (cluster, token) =>
+            {
+                var status = await reader.ReadAsync(cluster, token);
+                cache.Set(status);
+                await alarms.ReportAsync(cluster, status, token);
+            });
 
         logger.LogInformation("Read the status of {Count} Kasten clusters", clusters.Count);
     }

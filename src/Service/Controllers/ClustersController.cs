@@ -26,6 +26,7 @@ public sealed class ClustersController(
     IPluginOwnerScopeAccessor owner,
     ClusterStatusReader reader,
     ClusterStatusCache cache,
+    ClusterAlarms alarms,
     IVspcAuditLog audit,
     IOptions<KastenOptions> options,
     TimeProvider time) : ControllerBase
@@ -89,6 +90,7 @@ public sealed class ClustersController(
 
         var status = await reader.ReadAsync(cluster, cancellationToken);
         cache.Set(status);
+        await alarms.ReportAsync(cluster, status, cancellationToken);
         return Detail(cluster, status);
     }
 
@@ -159,6 +161,7 @@ public sealed class ClustersController(
 
         await store.DeleteAsync(OwnerUid, id, cancellationToken);
         cache.Remove(id);
+        await alarms.ResolveRemovedAsync(id, cluster.Name, cancellationToken);
         await RecordAsync("cluster.deleted", "Removed", cluster, cancellationToken);
         return NoContent();
     }

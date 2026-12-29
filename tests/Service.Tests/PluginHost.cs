@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Audit;
 using Veeam.VSPC.Plugin.SDK.Auth;
 using Veeam.VSPC.Plugin.SDK.Scoping;
@@ -27,7 +28,7 @@ public class PluginHost : PluginHostFixtureBase<Program>
 
 /// <summary>
 /// A host that believes X-User-Uid without a VSPC certificate, with users and owners from the SDK fakes,
-/// and a REST client and an audit log that never reach VSPC, because a test host cannot.
+/// and a REST client, an audit log and an alarm reporter that never reach VSPC, because a test host cannot.
 /// </summary>
 public sealed class TrustedPluginHost : PluginHost
 {
@@ -37,6 +38,8 @@ public sealed class TrustedPluginHost : PluginHost
     public IVspcRestClient Rest { get; } = Substitute.For<IVspcRestClient>();
 
     public IVspcAuditLog Audit { get; } = Substitute.For<IVspcAuditLog>();
+
+    public IPluginAlarmReporter Alarms { get; } = Substitute.For<IPluginAlarmReporter>();
 
     protected override bool TrustUnsignedCallers => true;
 
@@ -59,6 +62,8 @@ public sealed class TrustedPluginHost : PluginHost
         services.AddSingleton(Rest);
         services.RemoveAll<IVspcAuditLog>();
         services.AddSingleton(Audit);
+        services.RemoveAll<IPluginAlarmReporter>();
+        services.AddSingleton(Alarms);
     }
 
     private sealed class TestUserDirectory : IVspcUserDirectory
