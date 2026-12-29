@@ -16,6 +16,88 @@ VSPC version.
 VSPC refuses unsigned packages by default and accepts self-signed signers by default, according to the
 SDK guide. This is not verified.
 
+## Prepare each Kasten cluster
+
+Tested on OpenShift 4.22 with Kasten 9.0.13 (see [data sources](data-sources.md)). The plugin reads
+the Kubernetes API of the cluster with a ServiceAccount that can only `get` and `list` the Kasten
+policies, profiles, reports, RunActions, BackupActions and ExportActions. It has no access to Secrets
+and cannot start, change or delete anything. Do not reuse a Kasten role such as `k10-basic` or
+`k10-admin`: they allow writes.
+
+As a cluster administrator:
+
+```bash
+oc apply -f deploy/vspc-kasten-reader.yaml
+oc -n kasten-io create token vspc-kasten-reader --duration=2160h > vspc-kasten-reader.token
+```
+
+With kubectl:
+
+```bash
+kubectl apply -f deploy/vspc-kasten-reader.yaml
+kubectl -n kasten-io create token vspc-kasten-reader --duration=2160h > vspc-kasten-reader.token
+```
+
+If Kasten runs in another namespace, change the namespace of the ServiceAccount and of the
+ClusterRoleBinding subject in the file first.
+
+The token lasts 90 days (2160 hours); the plugin reads its expiry from the token and warns 14 days
+before. On OpenShift 4.22 the full 90 days were granted. An API server with
+`--service-account-max-token-expiration` set may grant less: the plugin shows the date it actually got.
+Renewal is manual: create a new token and enter it in the plugin. A token already issued stays valid
+until it expires; to revoke every token at once, delete and recreate the ServiceAccount.
+
+The CA of the API server certificate, which the plugin needs when the certificate is signed by a private
+CA (the OpenShift default):
+
+```bash
+oc get configmap kube-root-ca.crt -n kasten-io -o jsonpath='{.data.ca\.crt}' > api-ca.pem
+```
+
+With kubectl:
+
+```bash
+kubectl get configmap kube-root-ca.crt -n kasten-io -o jsonpath='{.data.ca\.crt}' > api-ca.pem
+```
+
+On the OpenShift 4.22 test cluster this bundle held six certificates, among them
+`kube-apiserver-lb-signer`, which signs the external API address, and the plugin read the cluster with
+the whole bundle (tested). On another distribution the bundle may not hold that CA. Before you trust the
+file, check that the certificate the server presents chains to it:
+
+```bash
+openssl s_client -connect api.cluster.example:6443 -CAfile api-ca.pem -verify_return_error </dev/null
+```
+
+Then check the access with the token itself, read-only:
+
+```bash
+KUBE_SERVER=https://api.cluster.example:6443 KUBE_CA=api-ca.pem KUBE_TOKEN_FILE=vspc-kasten-reader.token sh scripts/verify-kasten-access.sh
+```
+
+Delete the token file once it is entered in the plugin.
+
+## Add a cluster to the plugin
+
+Only a Portal Administrator can add, change or remove a cluster; a Portal Operator can read them. There
+is no page for it yet (step 5): the routes are `POST /api/v1/kasten/clusters`,
+`PUT /api/v1/kasten/clusters/{id}` and `DELETE /api/v1/kasten/clusters/{id}`, with the body
+`{"name", "endpoint", "kastenNamespace", "token", "caCertificatePem"}`.
+
+- `endpoint` is `https://host:port` with no path.
+- `caCertificatePem` is optional. Without it, the server certificate must chain to the trust store of
+  the VSPC server. With it, the certificate must chain to that CA and match the host name. Certificate
+  validation is never turned off.
+- The token is encrypted at rest and never returned. To change the address or the CA, send the token
+  again.
+
+What stays on the VSPC server after an uninstall that deletes the plugin data: the SDK purge empties the
+`data` folder (clusters and tokens) but keeps `dpkeys` (the key ring) and `logs` under the plugin data
+directory. Delete them by hand if needed.
+
+The clusters are not part of the plugin configuration backup, because the archive would hold the tokens
+in clear text. After a restore, enter the clusters again.
+
 ## Hosting proof checklist
 
 Record the result of each check, with the VSPC version.

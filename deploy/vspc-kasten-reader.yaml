@@ -1,0 +1,35 @@
+# Read-only access for the Kasten K10 VSPC plugin (community project, not supported by Veeam).
+# get and list only, on the Kasten resources the plugin reads. No Secrets, no other verbs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vspc-kasten-reader
+  namespace: kasten-io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vspc-kasten-reader
+rules:
+  - apiGroups: ["config.kio.kasten.io"]
+    resources: ["policies", "profiles"]
+    verbs: ["get", "list"]
+  - apiGroups: ["actions.kio.kasten.io"]
+    resources: ["runactions", "backupactions", "exportactions"]
+    verbs: ["get", "list"]
+  - apiGroups: ["reporting.kio.kasten.io"]
+    resources: ["reports"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vspc-kasten-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vspc-kasten-reader
+subjects:
+  - kind: ServiceAccount
+    name: vspc-kasten-reader
+    namespace: kasten-io

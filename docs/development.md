@@ -42,8 +42,19 @@ dotnet test tests/Service.Tests
 ```
 
 The tests start the real plugin host from the SDK testing package, without VSPC. They check the
-service routes, the refusal of a forged `X-User-Uid` without VSPC's certificate, and which roles get the
-session endpoint. They do not replace a test on a VSPC server.
+service routes, the refusal of a forged `X-User-Uid` without VSPC's certificate, which roles get each
+route (`401` without a user, `403` for refused roles, `403` for the Portal Operator on cluster changes),
+that the token is never returned and is encrypted at rest, and the cluster read against a local HTTPS
+server that answers like the Kubernetes API: CA check, refused redirect, timeout, paging, read-only
+guard. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)). They do not
+replace a test on a VSPC server.
+
+`LiveClusterTests` reads a real cluster through the plugin and is skipped unless three variables are
+set. Use the token of the read-only ServiceAccount ([installation](installation.md#prepare-each-kasten-cluster)):
+
+```bash
+KASTEN_LIVE_ENDPOINT=https://api.cluster.example:6443 KASTEN_LIVE_TOKEN_FILE=vspc-kasten-reader.token KASTEN_LIVE_CA_FILE=api-ca.pem dotnet test tests/Service.Tests --filter LiveClusterTests --logger "console;verbosity=detailed"
+```
 
 The first build writes `src/Service/plugin.manifest.xml` from the properties of `Service.csproj`. Git
 ignores it. After a change of `PluginId`, `PluginProductName` or `PluginHttpPort`, delete it and build

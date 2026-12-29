@@ -5,16 +5,24 @@ clusters. Administrators only, read-only.
 
 **This is a community project. It is not an official Veeam product and is not covered by Veeam support.**
 
-## Status
+## What it does
 
-Early development. Target: VSPC 9.4 (plugin SDK 9.4.0.37477). The current build is a hosting proof: it
-registers with VSPC and displays the role of the portal user. It does not read any Kasten cluster yet.
-**It has not been tested on a VSPC server.**
+- Keeps a list of Kasten K10 clusters, each with a read-only ServiceAccount token.
+- Reads the state of each cluster through the Kubernetes API: policies, location and infrastructure
+  profiles, latest Kasten report (version, licensing, compliance) and recent run, backup and export
+  actions.
+- Warns before a token expires.
+
+## Requirements
+
+- VSPC 9.4 (plugin SDK 9.4.0.37477)
+- Kasten K10 9.0 on Kubernetes or OpenShift
 
 ## Documentation
 
 - [Development and packaging](docs/development.md)
 - [Installation](docs/installation.md)
+- [Data sources](docs/data-sources.md)
 - [SDK deviations](docs/sdk-deviations.md)
 
 ## License

@@ -18,7 +18,7 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 3 | Default policy admits the provider and reseller administrators and operators | Named policy `ProviderAdministrators`: Portal Administrator and Portal Operator only. `page-config.json` and the UI role configs list the same two roles | Accepted |
 | 4 | `pluginId` is a lower-case hyphenated UUID; the manifest validator refuses 32 hex digits | `cd6578cd-c57d-4e27-a492-5acdd8d763bf`, the same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF` | Accepted |
 | 5 | Nuspec author and copyright default to Veeam | `Authors` and `Copyright` set to the community project | Accepted |
-| 6 | The template uses `AddVspcPluginRestConventions` and a generated REST API | Plain `AddControllers()` for the hosting proof. An unhandled error does not produce the VSPC REST error body. To revisit at step 4 | Accepted |
+| 6 | The template uses `AddVspcPluginRestConventions` and a generated REST API | Plain `AddControllers()`, kept for the cluster routes of step 3. An unhandled error does not produce the VSPC REST error body. To revisit at step 4 | Accepted |
 | 7 | The template UI loads English only, and the core module follows the portal language | The UI starts in the browser language (`navigator.languages`). The core module then switches to the portal language: read in the `@veeam-vspc/shared` source, not verified on a server | Accepted |
 | 8 | Non-English UI texts are served by the service from its localization bundles | `src/Service/Locales/locales-manifest.json` lists `en` and `fr`. The bundle builder takes the French texts from the UI build into `fr_bundle.zip`. Checked in the package, not on a server | Accepted |
 | 9 | Build the package on the operating system of the VSPC server | Same. On macOS, `VspcPack` packs a macOS launcher, and `-r win-x64` fails at the REST specification export (exit code 134) | Accepted |
@@ -30,6 +30,22 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 10 | Sample pages, wizards, settings, jobs, alarms, billing, agent half | One page: the hosting proof |
 | 11 | UI tests with Testing Library, i18next hot reload in development | Vitest for the locale files only. No development server setup |
 | 12 | Template configuration files carry no license | Not copied. The project's own files cover the same settings |
+
+## Clusters and calls to the clusters (step 3)
+
+| # | SDK says | Project does | Status |
+|---|---|---|---|
+| 13 | `MapPluginConnections` maps `/api/v1/connections` (list, save, delete, test, trust, reveal) behind the default policy | Not mapped: the default policy admits resellers, and `reveal` returns the token in clear to every admitted role. The clusters are SDK connections (`AddPluginConnections`, token `[PluginSecret]`) behind routes of the plugin under `/api/v1/kasten/clusters`, without any reveal | Accepted |
+| 14 | One authorization policy for every route | Reads use `ProviderAdministrators`. Adding, changing and removing a cluster also require the policy `PortalAdministrator` (Portal Administrator only) | Accepted |
+| 15 | `AddVspcPluginHttpClient` validates the server certificate against the trust store, else against one pinned SHA-256 thumbprint per client | The plugin replaces the validation callback of the SDK handler (`ClusterTrust`): trust store first, else the chain must end at the CA saved with the cluster for that host name, and the name must match. Reason: an OpenShift API certificate lived 30 days on the test cluster, so a pin would break at each renewal, and one client serves every cluster. Validation is never turned off | Accepted |
+| 16 | The SDK client follows redirects (`AllowAutoRedirect` left at its default) | Turned off for the cluster client. A redirect is reported as an error | Accepted |
+| 17 | The SDK client sends whatever the code asks | A handler lets only a GET on the six listed Kasten paths leave the process (`ReadOnlyGuardHandler`); anything else throws | Accepted |
+| 18 | Connections go into the configuration backup with `AddPluginConnectionsConfigurationPart` | Not registered: the archive would hold the tokens in clear text. Clusters are entered again after a restore | Accepted |
+
+Items 15 to 17 change the handler that the SDK builds, through `HttpClientFactoryOptions` registered
+after `AddVspcPluginHttpClient`. The tests prove that the change takes effect with SDK 9.4.0.37477
+(without it, six of the eight status tests fail). A later SDK that builds its handler differently makes
+the plugin fail at the first call, not fall back to the SDK default.
 
 ## Build tools
 
@@ -52,6 +68,14 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 - The SDK 9.4.0 brings transitive packages with known vulnerabilities. `Service.csproj` pins patched
   versions, as the template does.
 - The SDK exposes plugin alarms (`IPluginAlarmTemplateSource`). Out of V1 scope, relevant to V2 alerts.
+- `[PluginSecret]` encrypts only a `string` property placed directly on the registered type. A token in
+  a list inside a settings object would be stored in clear text. This is why the clusters are
+  connections, one per cluster, and not a list in the settings.
+- The purge empties `<data root>/data` but keeps `dpkeys` (the key ring of `[PluginSecret]`) and `logs`.
+- VSPC answers `502` when a proxied request takes more than 30 seconds. The cluster client has a
+  10-second timeout and 2 attempts, and a status read stops after 25 seconds; a section that did not
+  answer in time carries the error `Timeout`.
+- The SDK test host calls VSPC for the audit log; the tests replace `IVspcAuditLog` with a fake.
 
 ## Redistribution
 

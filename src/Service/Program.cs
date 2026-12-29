@@ -1,24 +1,75 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Http;
 using Veeam.VSPC.Plugin.SDK.Auth;
+using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Hosting;
+using Veeam.VSPC.Plugin.SDK.Http;
 using Veeam.VSPC.Plugin.SDK.Scoping;
 using VspcKastenPlugin;
+using VspcKastenPlugin.Kasten;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Registration with retry, mutual TLS on the plugin port, user identity from X-User-Uid on VSPC's
 // connection only, rotating file logs and the typed VSPC clients.
 builder.AddVspcPlugin();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(json => json.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // The SDK default policy also admits resellers. This plugin is for the provider's administrators only.
-builder.Services.AddAuthorization(options => options.AddPolicy(
-    PluginPolicies.ProviderAdministrators,
-    new AuthorizationPolicyBuilder(VspcUserAuthenticationOptions.DefaultScheme)
-        .RequireAuthenticatedUser()
-        .AddRequirements(new PluginOwnerScopeRequirement())
-        .RequireRole(nameof(VspcUserRole.Administrator), nameof(VspcUserRole.Operator))
-        .Build()));
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(
+        PluginPolicies.ProviderAdministrators,
+        new AuthorizationPolicyBuilder(VspcUserAuthenticationOptions.DefaultScheme)
+            .RequireAuthenticatedUser()
+            .AddRequirements(new PluginOwnerScopeRequirement())
+            .RequireRole(nameof(VspcUserRole.Administrator), nameof(VspcUserRole.Operator))
+            .Build());
+    options.AddPolicy(
+        PluginPolicies.PortalAdministrator,
+        new AuthorizationPolicyBuilder(VspcUserAuthenticationOptions.DefaultScheme)
+            .RequireAuthenticatedUser()
+            .AddRequirements(new PluginOwnerScopeRequirement())
+            .RequireRole(nameof(VspcUserRole.Administrator))
+            .Build());
+});
+
+// The clusters, kept by the SDK with the token encrypted at rest. The SDK connection routes
+// (MapPluginConnections) are not mapped: they admit resellers and can reveal the token. The clusters are
+// not in the configuration backup either, because the archive holds the tokens in clear text.
+builder.Services.Configure<KastenOptions>(builder.Configuration.GetSection(KastenOptions.Section));
+builder.Services.AddPluginConnections<KastenCluster, KastenClusterProbe>();
+builder.Services.AddSingleton<ClusterTrust>();
+builder.Services.AddSingleton<KastenApiClient>();
+builder.Services.AddSingleton<ClusterStatusReader>();
+
+// The client for the cluster APIs. A short timeout and few attempts keep a status read inside the
+// 30 seconds that VSPC waits for a proxied request.
+builder.Services.AddVspcPluginHttpClient(KastenApiClient.HttpClientName, options =>
+{
+    options.Timeout = TimeSpan.FromSeconds(10);
+    options.MaxAttempts = 2;
+    options.MaxConcurrentRequests = 8;
+});
+
+// Registered after the SDK client, so these actions run after the SDK built its handler: no redirect is
+// followed, the server certificate is checked against the CA of the cluster (ClusterTrust), and only a GET
+// on a listed path leaves the process.
+builder.Services.Configure<HttpClientFactoryOptions>(KastenApiClient.HttpClientName, factory =>
+    factory.HttpMessageHandlerBuilderActions.Add(handlers =>
+    {
+        if (handlers.PrimaryHandler is not SocketsHttpHandler primary)
+        {
+            throw new InvalidOperationException("The SDK HTTP client no longer uses SocketsHttpHandler.");
+        }
+
+        var trust = handlers.Services.GetRequiredService<ClusterTrust>();
+        primary.AllowAutoRedirect = false;
+        primary.SslOptions.RemoteCertificateValidationCallback = trust.Validate;
+        handlers.AdditionalHandlers.Add(new ReadOnlyGuardHandler());
+    }));
 
 var app = builder.Build();
 

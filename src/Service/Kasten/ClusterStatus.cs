@@ -1,0 +1,75 @@
+namespace VspcKastenPlugin.Kasten;
+
+/// <summary>What the browser gets for a cluster. Never the token.</summary>
+public sealed record ClusterSummary(
+    Guid Id,
+    string Name,
+    string Endpoint,
+    string KastenNamespace,
+    bool HasCaCertificate,
+    TokenInfo Token);
+
+/// <summary>
+/// The state of one cluster, read live. Each section carries its own error, so a missing permission on
+/// one resource does not hide the others.
+/// </summary>
+public sealed record ClusterStatus(
+    Guid Id,
+    string Name,
+    DateTimeOffset CheckedAt,
+    TokenInfo Token,
+    ReportSection Report,
+    Section<PolicyStatus> Policies,
+    Section<ProfileStatus> Profiles,
+    IReadOnlyList<ActionSummary> Actions);
+
+public sealed record Section<T>(IReadOnlyList<T>? Items, bool Truncated, ReadError? Error);
+
+/// <param name="Paused">True when <c>spec.paused</c> is true. Kasten 9.0.13 leaves the field out for an active policy.</param>
+/// <param name="LastRun">The newest RunAction of the policy, or null when there is none or the read failed.</param>
+public sealed record PolicyStatus(
+    string Name,
+    string? Frequency,
+    bool Paused,
+    IReadOnlyList<string> Actions,
+    string? Validation,
+    ActionRun? LastRun);
+
+public sealed record ProfileStatus(string Name, string? Type, string? Validation);
+
+public sealed record ActionRun(string? State, DateTimeOffset? StartTime, DateTimeOffset? EndTime, string? Error);
+
+/// <param name="Latest">The newest report, or null when there is none (no reporting policy, or none ran).</param>
+public sealed record ReportSection(ReportSummary? Latest, bool Truncated, ReadError? Error);
+
+public sealed record ReportSummary(
+    string Name,
+    DateTimeOffset? ReportTime,
+    string? K10Version,
+    string? ClusterName,
+    LicensingSummary? Licensing,
+    ComplianceSummary? Compliance);
+
+public sealed record LicensingSummary(string? Status, string? Type, long? NodeCount, long? NodeLimit, DateTimeOffset? Expiry);
+
+public sealed record ComplianceSummary(long? ApplicationCount, long? CompliantCount, long? NonCompliantCount, long? UnmanagedCount);
+
+/// <param name="Kind">run, backup or export.</param>
+/// <param name="Since">Start of the window: actions that started, or were created, after it.</param>
+/// <param name="ByState">Count per <c>status.state</c> in the window, as Kasten names the states.</param>
+/// <param name="Failures">The newest failed actions in the window, at most 20.</param>
+public sealed record ActionSummary(
+    string Kind,
+    DateTimeOffset Since,
+    IReadOnlyDictionary<string, int>? ByState,
+    IReadOnlyList<ActionFailure>? Failures,
+    bool Truncated,
+    ReadError? Error);
+
+public sealed record ActionFailure(
+    string Name,
+    string? Namespace,
+    string? Policy,
+    string? AppNamespace,
+    DateTimeOffset? StartTime,
+    string? Error);

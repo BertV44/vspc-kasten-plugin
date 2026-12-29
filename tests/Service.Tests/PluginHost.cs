@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using Veeam.VSPC.Plugin.SDK.Audit;
 using Veeam.VSPC.Plugin.SDK.Auth;
 using Veeam.VSPC.Plugin.SDK.Scoping;
 using Veeam.VSPC.Plugin.SDK.Testing;
@@ -24,8 +26,8 @@ public class PluginHost : PluginHostFixtureBase<Program>
 }
 
 /// <summary>
-/// A host that believes X-User-Uid without a VSPC certificate, with users and owners from the SDK fakes
-/// and a REST client that never answers, because a test host cannot reach VSPC.
+/// A host that believes X-User-Uid without a VSPC certificate, with users and owners from the SDK fakes,
+/// and a REST client and an audit log that never reach VSPC, because a test host cannot.
 /// </summary>
 public sealed class TrustedPluginHost : PluginHost
 {
@@ -34,7 +36,18 @@ public sealed class TrustedPluginHost : PluginHost
 
     public IVspcRestClient Rest { get; } = Substitute.For<IVspcRestClient>();
 
+    public IVspcAuditLog Audit { get; } = Substitute.For<IVspcAuditLog>();
+
     protected override bool TrustUnsignedCallers => true;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+
+        // A cluster that does not answer fails the test in seconds, not in the production 10 seconds.
+        builder.UseSetting("VspcPlugin:Http:KastenApi:Timeout", "00:00:03");
+        builder.UseSetting("Kasten:MaxPages", "4");
+    }
 
     protected override void ConfigureTestServices(IServiceCollection services)
     {
@@ -44,6 +57,8 @@ public sealed class TrustedPluginHost : PluginHost
         services.AddSingleton<IPluginOwnerDirectory, FakeOwnerDirectory>();
         services.RemoveAll<IVspcRestClient>();
         services.AddSingleton(Rest);
+        services.RemoveAll<IVspcAuditLog>();
+        services.AddSingleton(Audit);
     }
 
     private sealed class TestUserDirectory : IVspcUserDirectory
