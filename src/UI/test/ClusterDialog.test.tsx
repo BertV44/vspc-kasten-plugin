@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderInShell } from './render';
 
-const api = { getClusters: vi.fn(), create: vi.fn(), update: vi.fn() };
+const api = { getClusters: vi.fn(), create: vi.fn(), update: vi.fn(), testCluster: vi.fn() };
 
 // A stable t, as react-i18next gives (a new one on every render would rerun every effect that uses it).
 // Built in vi.hoisted: importing ./render from the factory would deadlock, since the UI kit imports react-i18next.
@@ -47,13 +47,16 @@ const type = (container: HTMLElement, name: string, value: string) => {
     fireEvent.blur(element);
 };
 
-const save = (container: HTMLElement) => {
-    const button = [...container.ownerDocument.querySelectorAll('button')].find(item => item.textContent?.trim() === 'SAVE');
+const press = (container: HTMLElement, text: string) => {
+    const button = [...container.ownerDocument.querySelectorAll('button')].find(item => item.textContent?.trim() === text);
     if (!button) {
-        throw new Error('No Save button');
+        throw new Error(`No ${text} button`);
     }
     fireEvent.click(button);
 };
+
+const save = (container: HTMLElement) => press(container, 'SAVE');
+const test = (container: HTMLElement) => press(container, 'TEST');
 
 describe('ClusterDialog', () => {
     const onClose = vi.fn();
@@ -64,6 +67,7 @@ describe('ClusterDialog', () => {
         api.getClusters.mockResolvedValue([saved]);
         api.create.mockResolvedValue({ ...saved, id: 'c2' });
         api.update.mockResolvedValue(saved);
+        api.testCluster.mockResolvedValue({ succeeded: true, message: 'Read the Kasten policies.' });
     });
 
     afterEach(cleanup);
@@ -151,5 +155,90 @@ describe('ClusterDialog', () => {
 
         await waitFor(() => expect(view.getByText('Another cluster on this host has a different CA.')).toBeInTheDocument());
         expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it('tests the form as it is, with the token typed, and saves nothing', async () => {
+        const view = renderInShell(<ClusterDialog onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => input(view.container, 'name'));
+
+        type(view.container, 'name', 'try-out');
+        type(view.container, 'endpoint', 'https://api.try-out.example:6443');
+        type(view.container, 'token', 'typed-token');
+        test(view.container);
+
+        await waitFor(() => expect(api.testCluster).toHaveBeenCalled());
+        expect(api.testCluster).toHaveBeenCalledWith({
+            name: 'try-out',
+            endpoint: 'https://api.try-out.example:6443',
+            kastenNamespace: 'kasten-io',
+            caCertificatePem: '',
+            token: 'typed-token',
+        });
+        await waitFor(() => expect(view.getByText('TEST_SUCCEEDED')).toBeInTheDocument());
+        expect(api.create).not.toHaveBeenCalled();
+        expect(onSaved).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('does not test an invalid form', async () => {
+        const view = renderInShell(<ClusterDialog onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => input(view.container, 'name'));
+
+        type(view.container, 'name', 'plain');
+        type(view.container, 'endpoint', 'http://api.plain.example:6443');
+        type(view.container, 'token', 'token');
+        test(view.container);
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(api.testCluster).not.toHaveBeenCalled();
+    });
+
+    it('tests a saved cluster by its id, without the mask as a token', async () => {
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+
+        test(view.container);
+
+        await waitFor(() => expect(api.testCluster).toHaveBeenCalled());
+        const [body] = api.testCluster.mock.calls[0];
+        expect(body).toMatchObject({ id: 'c1', endpoint: saved.endpoint });
+        expect(body).not.toHaveProperty('token');
+        expect(JSON.stringify(body)).not.toContain(defaultMaskPlaceholder);
+    });
+
+    it('shows why a test failed', async () => {
+        api.testCluster.mockResolvedValue({
+            succeeded: false,
+            message: 'The cluster rejected the token.',
+            error: { kind: 'TokenRejected', httpStatus: 401 },
+        });
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+
+        test(view.container);
+
+        await waitFor(() => expect(view.getByText(/TEST_FAILED READ_ERROR_TOKEN_REJECTED \(HTTP 401\)/)).toBeInTheDocument());
+        expect(view.queryByText('TEST_SUCCEEDED')).not.toBeInTheDocument();
+    });
+
+    it('shows the refusal of the service when the form cannot be tested', async () => {
+        api.testCluster.mockRejectedValue({ errors: [{ message: 'The address or the CA changed: enter the token again.', type: 'logical', code: 400 }] });
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+
+        test(view.container);
+
+        await waitFor(() => expect(view.getByText('The address or the CA changed: enter the token again.')).toBeInTheDocument());
+    });
+
+    it('forgets the result of a test when the form changes', async () => {
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+        test(view.container);
+        await waitFor(() => expect(view.getByText('TEST_SUCCEEDED')).toBeInTheDocument());
+
+        type(view.container, 'name', 'prod-paris-2');
+
+        await waitFor(() => expect(view.queryByText('TEST_SUCCEEDED')).not.toBeInTheDocument());
     });
 });

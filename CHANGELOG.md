@@ -3,6 +3,16 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
+## 0.5.0 (unreleased)
+
+- Test button in the cluster dialog (`POST /api/v1/kasten/clusters/test`, Portal Administrator): reads
+  the Kasten policies with the address, token and CA of the dialog, or with the saved token of the
+  cluster being edited while the address and the CA are unchanged. Saves and audits nothing, never
+  returns the token. English and French texts.
+- The texts of the service (plugin card, alarm name, description, resolve comments and knowledge texts,
+  validation messages) come from `Resources.resx` with French translations in the SDK localization
+  bundle, so they follow the portal language. Not verified on a VSPC server.
+
 ## 0.4.0
 
 - One VSPC alarm per cluster, Kasten cluster health: a warning for Warning, an error for Critical,

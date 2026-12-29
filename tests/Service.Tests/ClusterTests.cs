@@ -78,6 +78,7 @@ public sealed class ClusterBoundaryTests(PluginHost host) : IClassFixture<Plugin
         { "GET", $"{Some}/status" },
         { "POST", $"{Some}/refresh" },
         { "POST", Api.Clusters },
+        { "POST", $"{Api.Clusters}/test" },
         { "PUT", Some },
         { "DELETE", Some },
     };
@@ -116,6 +117,7 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
             data.Add(user, "GET", $"{Some}/status");
             data.Add(user, "POST", $"{Some}/refresh");
             data.Add(user, "POST", Api.Clusters);
+            data.Add(user, "POST", $"{Api.Clusters}/test");
             data.Add(user, "PUT", Some);
             data.Add(user, "DELETE", Some);
         }
@@ -133,6 +135,7 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
 
     [Theory]
     [InlineData("POST", "")]
+    [InlineData("POST", "/test")]
     [InlineData("PUT", "/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", "/00000000-0000-0000-0000-000000000001")]
     public async Task The_portal_operator_cannot_change_clusters(string method, string suffix)
@@ -427,6 +430,225 @@ public sealed class ClusterStatusTests(TrustedPluginHost host) : IClassFixture<T
             client.DeleteAsync(new Uri(cluster.Endpoint() + KastenSamples.PoliciesPath + "/daily-apps")));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             client.GetAsync(new Uri(cluster.Endpoint() + "/api/v1/namespaces/kasten-io/secrets")));
+        Assert.Empty(cluster.Requests);
+    }
+}
+
+[Collection(PluginHostCollection.Name)]
+public sealed class ClusterTestRouteTests(TrustedPluginHost host) : IClassFixture<TrustedPluginHost>
+{
+    private const string TestRoute = $"{Api.Clusters}/test";
+    private const string Secret = "eyJhbGciOiJSUzI1NiJ9.e30.dGVzdC10b2tlbi12YWx1ZQ";
+
+    private static object Body(string name, string endpoint, string? token, string? ca, Guid? id = null) =>
+        new { name, endpoint, kastenNamespace = (string?)null, token, caCertificatePem = ca, id };
+
+    private async Task<ClusterTestResult> TestAsync(object body)
+    {
+        using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin, body);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(Secret, text);
+        return await response.ReadAsync<ClusterTestResult>();
+    }
+
+    private async Task<List<ClusterSummary>> ListAsync()
+    {
+        using var response = await host.SendAsync(HttpMethod.Get, Api.Clusters, PluginTestUsers.ProviderAdmin);
+        return await response.ReadAsync<List<ClusterSummary>>();
+    }
+
+    /// <summary>One host has one CA, and the data root outlives a test class: start from no cluster on the loopback names.</summary>
+    private async Task ForgetLoopbackClustersAsync()
+    {
+        foreach (var cluster in await ListAsync())
+        {
+            if (cluster.Endpoint.Contains("localhost", StringComparison.Ordinal) || cluster.Endpoint.Contains("127.0.0.1", StringComparison.Ordinal))
+            {
+                using var response = await host.SendAsync(HttpMethod.Delete, $"{Api.Clusters}/{cluster.Id}", PluginTestUsers.ProviderAdmin);
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_reachable_cluster_passes_and_nothing_is_saved_or_audited()
+    {
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var before = (await ListAsync()).Count;
+        host.Audit.ClearReceivedCalls();
+
+        var result = await TestAsync(Body("try-out", cluster.Endpoint(), Secret, TestPki.Shared.CaPem));
+
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Error);
+        Assert.Contains(cluster.Endpoint(), result.Message);
+        Assert.Equal(KastenSamples.PoliciesPath, Assert.Single(cluster.Requests).Path);
+        Assert.All(cluster.Requests, request => Assert.True(request.HasBearer));
+        Assert.Equal(before, (await ListAsync()).Count);
+        Assert.Empty(host.Audit.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task Another_CA_fails_with_CertificateUntrusted_and_sends_no_token()
+    {
+        var other = TestPki.Create("someone-else");
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+
+        var result = await TestAsync(Body("wrong-ca", cluster.Endpoint("127.0.0.1"), Secret, other.CaPem));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ReadErrorKind.CertificateUntrusted, result.Error!.Kind);
+        Assert.False(string.IsNullOrWhiteSpace(result.Message));
+        Assert.Empty(cluster.Requests);
+    }
+
+    [Fact]
+    public async Task A_rejected_token_is_an_answer_not_an_error()
+    {
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, context => KastenSamples.Status(context, 401));
+
+        var result = await TestAsync(Body("rejected", cluster.Endpoint(), Secret, TestPki.Shared.CaPem));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(new ReadError(ReadErrorKind.TokenRejected, 401), result.Error);
+    }
+
+    [Fact]
+    public async Task The_saved_token_is_used_when_the_address_and_the_CA_are_unchanged()
+    {
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("saved-token", cluster.Endpoint(), null, Secret, TestPki.Shared.CaPem));
+
+        var result = await TestAsync(Body("saved-token-renamed", cluster.Endpoint(), null, TestPki.Shared.CaPem, saved.Id));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, cluster.Requests.Count(request => request.Path == KastenSamples.PoliciesPath));
+        Assert.Equal("saved-token", Assert.Single(await ListAsync(), cluster => cluster.Id == saved.Id).Name);
+    }
+
+    [Fact]
+    public async Task The_saved_token_is_not_reused_when_the_address_changed()
+    {
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("moved-test", "https://api.moved-test.example:6443", null, Secret, null));
+
+        using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin,
+            Body("moved-test", cluster.Endpoint(), null, TestPki.Shared.CaPem, saved.Id));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(400, (await response.ReadErrorAsync()).Code);
+        Assert.Empty(cluster.Requests);
+    }
+
+    [Fact]
+    public async Task The_saved_token_is_not_reused_when_the_CA_changed()
+    {
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("ca-test", cluster.Endpoint("127.0.0.1"), null, Secret, null));
+
+        using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin,
+            Body("ca-test", cluster.Endpoint("127.0.0.1"), null, TestPki.Shared.CaPem, saved.Id));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(cluster.Requests);
+    }
+
+    [Fact]
+    public async Task Without_a_token_and_without_a_saved_cluster_the_test_is_refused()
+    {
+        using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin,
+            Body("no-token", "https://api.no-token.example:6443", null, null));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_unknown_saved_cluster_is_a_404()
+    {
+        using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin,
+            Body("ghost", "https://api.ghost.example:6443", null, null, Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_same_rules_as_a_save_apply()
+    {
+        foreach (var endpoint in new[] { "http://api.example:6443", "https://api.example:6443/api", "https://user@api.example:6443" })
+        {
+            using var response = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin, Body("invalid", endpoint, "token", null));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using var spaced = await host.SendAsync(HttpMethod.Post, TestRoute, PluginTestUsers.ProviderAdmin,
+            Body("invalid", "https://api.example:6443", "two words", null));
+        Assert.Equal(HttpStatusCode.BadRequest, spaced.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_test_does_not_reuse_the_connection_of_a_status_read()
+    {
+        await ForgetLoopbackClustersAsync();
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("pooled", cluster.Endpoint(), null, Secret, TestPki.Shared.CaPem));
+        Assert.Null((await host.StatusAsync(saved.Id)).Policies.Error);
+        var before = cluster.Requests.Count;
+
+        var result = await TestAsync(Body("pooled", cluster.Endpoint(), "typed-token", TestPki.Create("unrelated").CaPem, saved.Id));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ReadErrorKind.CertificateUntrusted, result.Error!.Kind);
+        Assert.Equal(before, cluster.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_rogue_CA_in_a_test_never_gets_the_saved_token_in_a_later_read()
+    {
+        await ForgetLoopbackClustersAsync();
+        var rogue = TestPki.Create("rogue");
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("rogue-target", cluster.Endpoint(), null, Secret, TestPki.Shared.CaPem));
+
+        // The endpoint now answers with a certificate of the rogue CA, as a server in the middle would.
+        cluster.Certificate = rogue.Server;
+        var tested = await TestAsync(Body("rogue-target", cluster.Endpoint(), "typed-token", rogue.CaPem, saved.Id));
+        Assert.True(tested.Succeeded);
+        var seenByTest = cluster.Requests.Count;
+
+        var status = await host.StatusAsync(saved.Id);
+
+        Assert.Equal(ReadErrorKind.CertificateUntrusted, status.Policies.Error!.Kind);
+        Assert.Equal(seenByTest, cluster.Requests.Count);
+        Assert.DoesNotContain(cluster.Requests, request => request.Bearer == Secret);
+    }
+
+    [Fact]
+    public async Task A_test_does_not_change_the_trust_of_concurrent_status_reads()
+    {
+        await ForgetLoopbackClustersAsync();
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var saved = await host.CreateAsync(new ClusterInput("concurrent", cluster.Endpoint(), null, Secret, TestPki.Shared.CaPem));
+        var wrong = TestPki.Create("wrong").CaPem;
+
+        for (var round = 0; round < 8; round++)
+        {
+            var test = TestAsync(Body("concurrent", cluster.Endpoint(), "typed-token", wrong, saved.Id));
+            var read = host.StatusAsync(saved.Id);
+            await Task.WhenAll(test, read);
+            Assert.False((await test).Succeeded);
+            Assert.Null((await read).Policies.Error);
+        }
+    }
+
+    [Fact]
+    public async Task A_saved_cluster_without_a_token_has_its_own_message()
+    {
+        // The route refuses an empty token without a saved one; the tester is also reachable through the SDK probe.
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(DateTimeOffset.UtcNow));
+        var tester = host.Services.GetRequiredService<KastenClusterTester>();
+
+        var result = await tester.TestAsync(new KastenCluster { Endpoint = cluster.Endpoint(), CaCertificatePem = TestPki.Shared.CaPem }, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Error);
         Assert.Empty(cluster.Requests);
     }
 }

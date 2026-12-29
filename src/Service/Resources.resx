@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="StatusNotConfigured" xml:space="preserve">
+    <value>No Kasten cluster is configured.</value>
+  </data>
+  <data name="StatusConfigured" xml:space="preserve">
+    <value>{count} Kasten clusters configured.</value>
+  </data>
+  <data name="StatusNeedsAttention" xml:space="preserve">
+    <value>Some Kasten clusters need attention.</value>
+  </data>
+  <data name="IssueTokenRejected" xml:space="preserve">
+    <value>The token of the cluster {cluster} is expired or rejected.</value>
+  </data>
+  <data name="IssueTokenExpiring" xml:space="preserve">
+    <value>The token of the cluster {cluster} expires soon.</value>
+  </data>
+  <data name="IssueClusterUnreadable" xml:space="preserve">
+    <value>The cluster {cluster} cannot be read.</value>
+  </data>
+  <data name="IssueReadIncomplete" xml:space="preserve">
+    <value>Part of the cluster {cluster} cannot be read.</value>
+  </data>
+  <data name="AlarmKnowledgeSummary" xml:space="preserve">
+    <value>A Kasten K10 cluster that the plugin reads is in the Warning or Critical state.</value>
+  </data>
+  <data name="AlarmKnowledgeCause" xml:space="preserve">
+    <value>The description lists the reasons: failed or retried actions, a profile or policy that does not validate, a license that is not valid, an old Kasten report, a token that expires or was rejected, or a cluster that cannot be read.</value>
+  </data>
+  <data name="AlarmKnowledgeResolution" xml:space="preserve">
+    <value>Open the Kasten K10 plugin, then the details of the cluster. Fix the cause on the cluster or renew the token of the ServiceAccount vspc-kasten-reader. The alarm resolves itself at the next read that finds the cluster healthy.</value>
+  </data>
+  <data name="AlarmNameWarning" xml:space="preserve">
+    <value>Kasten cluster {cluster}: Warning</value>
+  </data>
+  <data name="AlarmNameCritical" xml:space="preserve">
+    <value>Kasten cluster {cluster}: Critical</value>
+  </data>
+  <data name="AlarmResolvedHealthy" xml:space="preserve">
+    <value>The Kasten cluster {cluster} is healthy.</value>
+  </data>
+  <data name="AlarmResolvedRemoved" xml:space="preserve">
+    <value>The Kasten cluster {cluster} was removed from the plugin.</value>
+  </data>
+  <data name="ReasonTokenRejected" xml:space="preserve">
+    <value>The token is expired or was rejected</value>
+  </data>
+  <data name="ReasonTokenExpiringSoon" xml:space="preserve">
+    <value>The token expires soon</value>
+  </data>
+  <data name="ReasonClusterUnreadable" xml:space="preserve">
+    <value>The cluster cannot be read</value>
+  </data>
+  <data name="ReasonReadIncomplete" xml:space="preserve">
+    <value>Part of the cluster cannot be read</value>
+  </data>
+  <data name="ReasonActionsFailed" xml:space="preserve">
+    <value>Actions failed in the last 24 hours</value>
+  </data>
+  <data name="ReasonActionsRetrying" xml:space="preserve">
+    <value>Actions are being retried</value>
+  </data>
+  <data name="ReasonPolicyInvalid" xml:space="preserve">
+    <value>A policy does not validate</value>
+  </data>
+  <data name="ReasonProfileInvalid" xml:space="preserve">
+    <value>A profile does not validate</value>
+  </data>
+  <data name="ReasonLicenseNotValid" xml:space="preserve">
+    <value>The Kasten license is not valid</value>
+  </data>
+  <data name="ReasonReportMissingOrOld" xml:space="preserve">
+    <value>The Kasten report is missing or old</value>
+  </data>
+  <data name="ClusterNotFound" xml:space="preserve">
+    <value>The cluster does not exist.</value>
+  </data>
+  <data name="ClusterLimit" xml:space="preserve">
+    <value>At most {maximum} clusters.</value>
+  </data>
+  <data name="EnterToken" xml:space="preserve">
+    <value>Enter the token.</value>
+  </data>
+  <data name="TokenAgain" xml:space="preserve">
+    <value>The address or the CA changed: enter the token again.</value>
+  </data>
+  <data name="InvalidName" xml:space="preserve">
+    <value>Enter a name of at most {maximum} characters.</value>
+  </data>
+  <data name="InvalidEndpoint" xml:space="preserve">
+    <value>Enter the API address as https://host:port, with no path.</value>
+  </data>
+  <data name="InvalidNamespace" xml:space="preserve">
+    <value>Enter the Kasten namespace as a Kubernetes namespace name.</value>
+  </data>
+  <data name="CaTooLong" xml:space="preserve">
+    <value>The CA certificate is too long.</value>
+  </data>
+  <data name="CaNotPem" xml:space="preserve">
+    <value>Enter the CA certificate in PEM format.</value>
+  </data>
+  <data name="CaConflict" xml:space="preserve">
+    <value>Another cluster on this host has a different CA.</value>
+  </data>
+  <data name="InvalidToken" xml:space="preserve">
+    <value>The token is not valid.</value>
+  </data>
+  <data name="TestSucceeded" xml:space="preserve">
+    <value>Read the Kasten policies of {endpoint}.</value>
+  </data>
+  <data name="TestFailedNoToken" xml:space="preserve">
+    <value>No token is saved for this cluster: enter it before testing.</value>
+  </data>
+  <data name="TestFailedTokenRejected" xml:space="preserve">
+    <value>The cluster rejected the token (HTTP 401). Check that it is current and belongs to the read-only ServiceAccount.</value>
+  </data>
+  <data name="TestFailedForbidden" xml:space="preserve">
+    <value>The token is accepted but may not list the Kasten policies (HTTP 403). Check the permissions of the ServiceAccount.</value>
+  </data>
+  <data name="TestFailedNotFound" xml:space="preserve">
+    <value>The cluster answered that Kasten was not found (HTTP 404). Check the Kasten namespace and that K10 is installed.</value>
+  </data>
+  <data name="TestFailedCertificate" xml:space="preserve">
+    <value>The certificate of the API server is not trusted or does not match the address. Check the CA certificate.</value>
+  </data>
+  <data name="TestFailedRedirect" xml:space="preserve">
+    <value>The cluster answered with a redirect, which the plugin does not follow. Check the API address.</value>
+  </data>
+  <data name="TestFailedUnreachable" xml:space="preserve">
+    <value>The cluster cannot be reached from the VSPC server. Check the address and the network.</value>
+  </data>
+  <data name="TestFailedTimeout" xml:space="preserve">
+    <value>The cluster did not answer in time.</value>
+  </data>
+  <data name="TestFailedUnexpected" xml:space="preserve">
+    <value>The cluster answered in an unexpected way.</value>
+  </data>
+</root>

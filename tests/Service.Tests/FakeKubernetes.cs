@@ -56,7 +56,8 @@ public sealed class TestPki
     }
 }
 
-public sealed record SeenRequest(string Method, string Path, string Query, bool HasBearer);
+/// <param name="Bearer">The token of the Authorization header, when there is one.</param>
+public sealed record SeenRequest(string Method, string Path, string Query, bool HasBearer, string? Bearer = null);
 
 /// <summary>An HTTPS server on the loopback address that answers like the Kubernetes API.</summary>
 public sealed class FakeKubernetes : IAsyncDisposable
@@ -73,27 +74,34 @@ public sealed class FakeKubernetes : IAsyncDisposable
 
     public ConcurrentQueue<SeenRequest> Requests { get; } = new();
 
+    /// <summary>The certificate that new connections get. Changing it makes this server pose as another one.</summary>
+    public X509Certificate2 Certificate { get; set; } = null!;
+
     public string Endpoint(string host = "localhost") => $"https://{host}:{Port}";
 
     public static async Task<FakeKubernetes> StartAsync(X509Certificate2 certificate, Func<HttpContext, Task> handle)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
-        var app = builder.Build();
         FakeKubernetes? fake = null;
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
+            listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => fake!.Certificate)));
+        var app = builder.Build();
         app.Run(async context =>
         {
             fake!.Requests.Enqueue(new SeenRequest(
                 context.Request.Method,
                 context.Request.Path,
                 context.Request.QueryString.Value ?? string.Empty,
-                context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal)));
+                context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal),
+                context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal)
+                    ? context.Request.Headers.Authorization.ToString()["Bearer ".Length..]
+                    : null));
             await handle(context);
         });
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        fake = new FakeKubernetes(app, new Uri(address).Port);
+        fake = new FakeKubernetes(app, new Uri(address).Port) { Certificate = certificate };
         return fake;
     }
 

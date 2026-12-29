@@ -5,6 +5,7 @@ using Veeam.VSPC.Plugin.SDK.Audit;
 using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Scoping;
 using VspcKastenPlugin.Kasten;
+using VspcKastenPlugin.Localized;
 
 namespace VspcKastenPlugin.Controllers;
 
@@ -13,6 +14,14 @@ namespace VspcKastenPlugin.Controllers;
 /// <param name="CaCertificatePem">The CA of the API server certificate, in PEM. Empty: the trust store of the
 /// VSPC server decides.</param>
 public sealed record ClusterInput(string? Name, string? Endpoint, string? KastenNamespace, string? Token, string? CaCertificatePem);
+
+/// <summary>The body of the connection test: the fields of the dialog, and the saved cluster being edited, if any.</summary>
+/// <param name="Id">The saved cluster being edited. With an empty <c>Token</c>, its saved token is used, but only
+/// while the address and the CA stay the same.</param>
+public sealed record ClusterTestInput(string? Name, string? Endpoint, string? KastenNamespace, string? Token, string? CaCertificatePem, Guid? Id = null)
+{
+    public ClusterInput ToInput() => new(Name, Endpoint, KastenNamespace, Token, CaCertificatePem);
+}
 
 /// <summary>
 /// The clusters the plugin reads. Reading is for the Portal Administrator and the Portal Operator;
@@ -27,6 +36,7 @@ public sealed class ClustersController(
     ClusterStatusReader reader,
     ClusterStatusCache cache,
     ClusterAlarms alarms,
+    KastenClusterTester tester,
     IVspcAuditLog audit,
     IOptions<KastenOptions> options,
     TimeProvider time) : ControllerBase
@@ -101,12 +111,12 @@ public sealed class ClustersController(
         var existing = await store.ListAsync(OwnerUid, cancellationToken);
         if (existing.Count >= options.Value.MaxClusters)
         {
-            return ApiErrors.BadRequest($"At most {options.Value.MaxClusters} clusters.");
+            return ApiErrors.BadRequest(ResourcesTemplates.ClusterLimit.Format(maximum: options.Value.MaxClusters));
         }
 
         if (string.IsNullOrWhiteSpace(input.Token))
         {
-            return ApiErrors.BadRequest("Enter the token.");
+            return ApiErrors.BadRequest(Resources.EnterToken);
         }
 
         var cluster = new KastenCluster { Id = Guid.NewGuid() };
@@ -138,15 +148,59 @@ public sealed class ClustersController(
             return ApiErrors.BadRequest(problem);
         }
 
-        if (string.IsNullOrWhiteSpace(input.Token) && (cluster.Endpoint != endpoint || cluster.CaCertificatePem != ca))
+        if (string.IsNullOrWhiteSpace(input.Token) && Moved(cluster, endpoint, ca))
         {
-            return ApiErrors.BadRequest("The address or the CA changed: enter the token again.");
+            return ApiErrors.BadRequest(Resources.TokenAgain);
         }
 
         await store.SaveAsync(OwnerUid, cluster, cancellationToken);
         cache.Remove(id);
         await RecordAsync("cluster.updated", "Changed", cluster, cancellationToken);
         return Summarize(cluster);
+    }
+
+    /// <summary>
+    /// Reads the policies of the cluster of the dialog now, with the token of the dialog or, when it is left empty,
+    /// the saved token of the cluster being edited. Stores nothing, audits nothing, and never returns the token.
+    /// A failed test is an answer with <c>succeeded</c> false, not an error; only input that the dialog would
+    /// not save is a 400.
+    /// </summary>
+    [HttpPost("test")]
+    [Authorize(Policy = PluginPolicies.PortalAdministrator)]
+    public async Task<ActionResult<ClusterTestResult>> Test(ClusterTestInput input, CancellationToken cancellationToken)
+    {
+        var saved = await store.ListAsync(OwnerUid, cancellationToken);
+        var current = input.Id is { } id ? saved.FirstOrDefault(cluster => cluster.Id == id) : null;
+        if (input.Id is not null && current is null)
+        {
+            return NotFoundError();
+        }
+
+        // A copy: the saved cluster is not touched, and the test has its own client and trust (KastenClusterTester).
+        var candidate = new KastenCluster { Id = current?.Id ?? Guid.NewGuid() };
+        var others = saved.Where(other => other.Id != current?.Id).ToList();
+        if (Apply(candidate, input.ToInput(), others) is { } problem)
+        {
+            return ApiErrors.BadRequest(problem);
+        }
+
+        if (string.IsNullOrWhiteSpace(input.Token))
+        {
+            if (current is null)
+            {
+                return ApiErrors.BadRequest(Resources.EnterToken);
+            }
+
+            if (Moved(candidate, current.Endpoint, current.CaCertificatePem))
+            {
+                return ApiErrors.BadRequest(Resources.TokenAgain);
+            }
+
+            candidate.Token = current.Token;
+            candidate.TokenSavedAt = current.TokenSavedAt;
+        }
+
+        return await tester.TestAsync(candidate, cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
@@ -166,7 +220,11 @@ public sealed class ClustersController(
         return NoContent();
     }
 
-    private static ObjectResult NotFoundError() => ApiErrors.NotFound("The cluster does not exist.");
+    /// <summary>True when the address or the CA of the cluster is not the given one: the saved token no longer applies.</summary>
+    private static bool Moved(KastenCluster cluster, string? endpoint, string? ca) =>
+        cluster.Endpoint != endpoint || cluster.CaCertificatePem != ca;
+
+    private static ObjectResult NotFoundError() => ApiErrors.NotFound(Resources.ClusterNotFound);
 
     private ClusterHealth HealthOf(ClusterStatus? status, TokenInfo token, DateTimeOffset now) =>
         status is null
@@ -194,7 +252,7 @@ public sealed class ClustersController(
         var name = input.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength)
         {
-            return $"Enter a name of at most {MaxNameLength} characters.";
+            return ResourcesTemplates.InvalidName.Format(maximum: MaxNameLength);
         }
 
         if (!Uri.TryCreate(input.Endpoint?.Trim(), UriKind.Absolute, out var endpoint)
@@ -204,13 +262,13 @@ public sealed class ClustersController(
             || !string.IsNullOrEmpty(endpoint.Query)
             || !string.IsNullOrEmpty(endpoint.Fragment))
         {
-            return "Enter the API address as https://host:port, with no path.";
+            return Resources.InvalidEndpoint;
         }
 
         var kastenNamespace = string.IsNullOrWhiteSpace(input.KastenNamespace) ? KastenCluster.DefaultNamespace : input.KastenNamespace.Trim();
         if (!KastenPaths.IsNamespaceName(kastenNamespace))
         {
-            return "Enter the Kasten namespace as a Kubernetes namespace name.";
+            return Resources.InvalidNamespace;
         }
 
         var ca = string.IsNullOrWhiteSpace(input.CaCertificatePem) ? null : input.CaCertificatePem.Trim();
@@ -218,7 +276,7 @@ public sealed class ClustersController(
         {
             if (ca.Length > MaxCaLength)
             {
-                return "The CA certificate is too long.";
+                return Resources.CaTooLong;
             }
 
             try
@@ -227,7 +285,7 @@ public sealed class ClustersController(
             }
             catch (FormatException)
             {
-                return "Enter the CA certificate in PEM format.";
+                return Resources.CaNotPem;
             }
         }
 
@@ -236,7 +294,7 @@ public sealed class ClustersController(
                 && string.Equals(otherUri.IdnHost, endpoint.IdnHost, StringComparison.OrdinalIgnoreCase)
                 && other.CaCertificatePem != ca))
         {
-            return "Another cluster on this host has a different CA.";
+            return Resources.CaConflict;
         }
 
         var token = input.Token?.Trim();
@@ -244,7 +302,7 @@ public sealed class ClustersController(
         {
             if (token.Length > MaxTokenLength || token.Any(char.IsWhiteSpace))
             {
-                return "The token is not valid.";
+                return Resources.InvalidToken;
             }
 
             cluster.Token = token;

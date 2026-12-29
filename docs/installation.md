@@ -92,6 +92,7 @@ The page calls these routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763b
 | `GET /api/v1/kasten/clusters/{id}/status` | Administrator, Operator | The last read of a cluster, in detail |
 | `POST /api/v1/kasten/clusters/{id}/refresh` | Administrator, Operator | Reads the cluster now. Changes nothing on the cluster |
 | `POST /api/v1/kasten/clusters` | Administrator | Adds a cluster |
+| `POST /api/v1/kasten/clusters/test` | Administrator | Tests the connection of the cluster dialog: lists the Kasten policies with the given address, token and CA. Stores and audits nothing |
 | `PUT /api/v1/kasten/clusters/{id}` | Administrator | Changes a cluster |
 | `DELETE /api/v1/kasten/clusters/{id}` | Administrator | Removes a cluster from the plugin |
 
@@ -103,6 +104,14 @@ The body of `POST` and `PUT` is `{"name", "endpoint", "kastenNamespace", "token"
   validation is never turned off.
 - The token is encrypted at rest and never returned. To change the address or the CA, send the token
   again.
+
+The body of `POST .../clusters/test` is the same, plus an optional `id`, the saved cluster being edited.
+The same rules as a save apply (a refused input is a `400` in the VSPC error body). With no `token` and
+an `id`, the saved token is used, but only while the address and the CA are the saved ones; otherwise the
+answer is `400` and asks for the token. The answer is `{"succeeded", "message", "error"}`: a cluster that
+does not answer, rejects the token or fails the certificate check is `succeeded` false with the
+`error` (`kind`, `httpStatus`), not an HTTP error. `message` follows the portal language and never holds
+the token. A test reads the policies only, saves nothing and writes no audit event.
 
 What stays on the VSPC server after an uninstall that deletes the plugin data: the SDK purge empties the
 `data` folder (clusters and tokens) but keeps `dpkeys` (the key ring) and `logs` under the plugin data
@@ -144,6 +153,8 @@ Record the result of each check, with the VSPC version.
 | Clusters page as a company user | No access |
 | Add a cluster with its token and CA | Health "Not read yet", then a state within 5 minutes, or at once with Refresh |
 | Edit with a new address and no token | Refused: "enter the token again" |
+| Test in the Add dialog, with a good token, then a wrong one | Green "answered" note, then a red note with the reason (token rejected, certificate not trusted, ...). Nothing is saved |
+| Plugin card and alarm texts with the portal in French | French texts (not verified on a real VSPC, see `docs/sdk-deviations.md` item 21) |
 | Details of a cluster | Report, actions, policies and profiles of the cluster |
 | Plugin card with a cluster that cannot be read | Configuration failed, the cluster named, and its alarm |
 | Alarm tab with a Critical cluster | Kasten cluster health, severity Error, object the cluster, reasons in the description |

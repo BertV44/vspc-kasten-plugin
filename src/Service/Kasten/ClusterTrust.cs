@@ -56,6 +56,15 @@ public sealed class ClusterTrust
             return false;
         }
 
+        return ChainsTo(certificate, chain, anchors);
+    }
+
+    /// <summary>
+    /// Whether the server certificate, with the intermediates the server sent, chains to one of the anchors.
+    /// The one implementation, for the shared registry and for the connection test of one candidate CA.
+    /// </summary>
+    public static bool ChainsTo(X509Certificate certificate, X509Chain? chain, X509Certificate2Collection anchors)
+    {
         using var custom = new X509Chain();
         custom.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         custom.ChainPolicy.CustomTrustStore.AddRange(anchors);

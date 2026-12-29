@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Options;
 using Veeam.VSPC.Plugin.SDK.Alarms;
+using VspcKastenPlugin.Localized;
 
 namespace VspcKastenPlugin.Kasten;
 
 /// <summary>
 /// One VSPC alarm per cluster that follows its health: Warning raises it as a warning, Critical as an
-/// error, Healthy resolves it. The knowledge texts are in English, like the names of VSPC's own alarms.
+/// error, Healthy resolves it. The template name stays English, like the names of VSPC's own alarms; the knowledge texts, the alarm name
+/// and the description follow the portal language.
 /// </summary>
 public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
 {
@@ -21,9 +23,9 @@ public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
         new PluginAlarmTemplate(
             TemplateId: ClusterHealthTemplateId,
             Name: ClusterHealthName,
-            KnowledgeSummary: "A Kasten K10 cluster that the plugin reads is in the Warning or Critical state.",
-            KnowledgeCause: "The description lists the reasons: failed or retried actions, a profile or policy that does not validate, a license that is not valid, an old Kasten report, a token that expires or was rejected, or a cluster that cannot be read.",
-            KnowledgeResolution: "Open the Kasten K10 plugin, then the details of the cluster. Fix the cause on the cluster or renew the token of the ServiceAccount vspc-kasten-reader. The alarm resolves itself at the next read that finds the cluster healthy."),
+            KnowledgeSummary: Resources.AlarmKnowledgeSummary,
+            KnowledgeCause: Resources.AlarmKnowledgeCause,
+            KnowledgeResolution: Resources.AlarmKnowledgeResolution),
     ];
 
     /// <summary>One activation per cluster. No ':' in it: VSPC splits its alarm keys at ':'.</summary>
@@ -49,7 +51,7 @@ public sealed class ClusterAlarms(
         {
             if (health.State is HealthState.Healthy)
             {
-                await reporter.ResolveAsync(activationId, $"The Kasten cluster {cluster.Name} is healthy.", ct);
+                await reporter.ResolveAsync(activationId, ResourcesTemplates.AlarmResolvedHealthy.Format(cluster: cluster.Name), ct);
                 cache.SetAlarmed(cluster.Id, false);
                 return;
             }
@@ -57,7 +59,9 @@ public sealed class ClusterAlarms(
             await reporter.ActivateAsync(
                 activationId: activationId,
                 templateId: ClusterAlarmTemplates.ClusterHealthTemplateId,
-                name: $"Kasten cluster {cluster.Name}: {health.State}",
+                name: health.State is HealthState.Critical
+                    ? ResourcesTemplates.AlarmNameCritical.Format(cluster: cluster.Name)
+                    : ResourcesTemplates.AlarmNameWarning.Format(cluster: cluster.Name),
                 severity: health.State is HealthState.Critical ? PluginAlarmSeverity.Error : PluginAlarmSeverity.Warning,
                 description: Describe(health),
                 // VSPC ends the update stream on an activation with an empty object field: fill all three.
@@ -81,7 +85,7 @@ public sealed class ClusterAlarms(
     {
         try
         {
-            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), $"The Kasten cluster {name ?? clusterId.ToString()} was removed from the plugin.", ct);
+            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: name ?? clusterId.ToString()), ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
@@ -89,20 +93,20 @@ public sealed class ClusterAlarms(
         }
     }
 
-    /// <summary>The reasons in English: the alarm text has no language of its own.</summary>
+    /// <summary>The reasons, in the portal language.</summary>
     public static string Describe(ClusterHealth health) =>
         string.Join("; ", health.Reasons.Select(reason => reason switch
         {
-            HealthReason.TokenRejected => "The token is expired or was rejected",
-            HealthReason.TokenExpiringSoon => "The token expires soon",
-            HealthReason.ClusterUnreadable => "The cluster cannot be read",
-            HealthReason.ReadIncomplete => "Part of the cluster cannot be read",
-            HealthReason.ActionsFailed => "Actions failed in the last 24 hours",
-            HealthReason.ActionsRetrying => "Actions are being retried",
-            HealthReason.PolicyInvalid => "A policy does not validate",
-            HealthReason.ProfileInvalid => "A profile does not validate",
-            HealthReason.LicenseNotValid => "The Kasten license is not valid",
-            HealthReason.ReportMissingOrOld => "The Kasten report is missing or old",
+            HealthReason.TokenRejected => Resources.ReasonTokenRejected,
+            HealthReason.TokenExpiringSoon => Resources.ReasonTokenExpiringSoon,
+            HealthReason.ClusterUnreadable => Resources.ReasonClusterUnreadable,
+            HealthReason.ReadIncomplete => Resources.ReasonReadIncomplete,
+            HealthReason.ActionsFailed => Resources.ReasonActionsFailed,
+            HealthReason.ActionsRetrying => Resources.ReasonActionsRetrying,
+            HealthReason.PolicyInvalid => Resources.ReasonPolicyInvalid,
+            HealthReason.ProfileInvalid => Resources.ReasonProfileInvalid,
+            HealthReason.LicenseNotValid => Resources.ReasonLicenseNotValid,
+            HealthReason.ReportMissingOrOld => Resources.ReasonReportMissingOrOld,
             _ => throw new ArgumentOutOfRangeException(nameof(health), reason, "Unknown health reason."),
         }));
 }

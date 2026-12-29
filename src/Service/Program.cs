@@ -48,6 +48,7 @@ builder.Services.Configure<KastenOptions>(builder.Configuration.GetSection(Kaste
 builder.Services.AddPluginConnections<KastenCluster, KastenClusterProbe>();
 builder.Services.AddSingleton<ClusterTrust>();
 builder.Services.AddSingleton<KastenApiClient>();
+builder.Services.AddSingleton<KastenClusterTester>();
 builder.Services.AddSingleton<ClusterStatusReader>();
 
 // Every cluster is read on a schedule into a cache; the pages and the plugin card read the cache. An

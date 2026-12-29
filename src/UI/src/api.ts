@@ -151,6 +151,19 @@ export interface ClusterInput {
     caCertificatePem: string;
 }
 
+/** The body of a connection test: the dialog fields, and the saved cluster being edited. */
+export interface ClusterTestInput extends ClusterInput {
+    /** The saved cluster being edited. With no token, its saved token is used while the address and the CA stay the same. */
+    id?: string;
+}
+
+/** `message` is in the portal language of the service. A failed test is an answer, not an error. */
+export interface ClusterTestResult {
+    succeeded: boolean;
+    message: string;
+    error?: ReadError | null;
+}
+
 // The plugin's own API goes through the portal transport, which owns the token. A plugin call adds the
 // plugin mount itself and turns the portal prefixes off. The pages show failures themselves, so the
 // portal error dialog stays off unless a caller has no place of its own for the message.
@@ -188,6 +201,11 @@ export class KastenApi {
 
     update(id: string, input: ClusterInput): Promise<ClusterSummary> {
         return this.transport.put<ClusterInput, ClusterSummary>(at(cluster(id)), input as ClusterInput & BaseRequestData, options(false));
+    }
+
+    /** Reads the policies of the cluster of the dialog now. Saves nothing. */
+    testCluster(input: ClusterTestInput): Promise<ClusterTestResult> {
+        return this.transport.post<ClusterTestInput, ClusterTestResult>(at('/clusters/test'), input as ClusterTestInput & BaseRequestData, options(false));
     }
 
     remove(id: string): Promise<unknown> {

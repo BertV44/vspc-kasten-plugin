@@ -31,18 +31,20 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 11 | UI tests with Testing Library, i18next hot reload in development | Vitest with Testing Library in jsdom for the page, the dialog and the panel, plus plain tests for the locale files and the form checks. No development server setup |
 | 12 | Template configuration files carry no license | Not copied. The project's own files cover the same settings |
 | 20 | The template's `usePluginApi`, `errorMessage`, `StatusCell` and `GridDateColumn` | Written again for this plugin in `src/UI/src/api.ts`, `errors.ts` and `views/status.tsx`, from the rules of the SDK UI docs |
+| 21 | Service texts in `Resources.resx`, French in `Locales/fr/service/overrides.json`, read through `Resources.<Name>` and `ResourcesTemplates.<Name>.Format(...)` (namespace `VspcKastenPlugin.Localized`) | Same mechanism, no deviation. The plugin card messages, the alarm name, description and resolve comments, the knowledge texts and the 400 and test messages of the controller are localized. Kept English on purpose: the alarm template name `Kasten cluster health` (the SDK docs, `platform/operability.md` and `dotnet/integrations.md`, keep the template name constant, as VSPC does), the alarm object type, the audit event texts and the log lines. The English text is checked by the build (`obj/Localization/en/service/`) and the tests; the French text is not exercised by any test, because a test host has no portal language. Not verified on a VSPC server | Accepted |
 
 ## Clusters and calls to the clusters (step 3)
 
 | # | SDK says | Project does | Status |
 |---|---|---|---|
-| 13 | `MapPluginConnections` maps `/api/v1/connections` (list, save, delete, test, trust, reveal) behind the default policy | Not mapped: the default policy admits resellers, and `reveal` returns the token in clear to every admitted role. The clusters are SDK connections (`AddPluginConnections`, token `[PluginSecret]`) behind routes of the plugin under `/api/v1/kasten/clusters`, without any reveal | Accepted |
-| 14 | One authorization policy for every route | Reads use `ProviderAdministrators`. Adding, changing and removing a cluster also require the policy `PortalAdministrator` (Portal Administrator only) | Accepted |
+| 13 | `MapPluginConnections` maps `/api/v1/connections` (list, save, delete, test, trust, reveal) behind the default policy | Not mapped: the default policy admits resellers, and `reveal` returns the token in clear to every admitted role. The clusters are SDK connections (`AddPluginConnections`, token `[PluginSecret]`) behind routes of the plugin under `/api/v1/kasten/clusters`, without any reveal. The SDK test route is replaced by `POST /api/v1/kasten/clusters/test`, which also tests a cluster that is not saved yet (the dialog) and applies the save rules and the saved-token rule of Update. `KastenClusterProbe` shares its code (`KastenClusterTester`, item 22) | Accepted |
+| 14 | One authorization policy for every route | Reads use `ProviderAdministrators`. Adding, changing, removing and testing a cluster also require the policy `PortalAdministrator` (Portal Administrator only) | Accepted |
 | 15 | `AddVspcPluginHttpClient` validates the server certificate against the trust store, else against one pinned SHA-256 thumbprint per client | The plugin replaces the validation callback of the SDK handler (`ClusterTrust`): trust store first, else the chain must end at the CA saved with the cluster for that host name, and the name must match. Reason: an OpenShift API certificate lived 30 days on the test cluster, so a pin would break at each renewal, and one client serves every cluster. Validation is never turned off | Accepted |
 | 16 | The SDK client follows redirects (`AllowAutoRedirect` left at its default) | Turned off for the cluster client. A redirect is reported as an error | Accepted |
 | 17 | The SDK client sends whatever the code asks | A handler lets only a GET on the six listed Kasten paths leave the process (`ReadOnlyGuardHandler`); anything else throws | Accepted |
 | 18 | Connections go into the configuration backup with `AddPluginConnectionsConfigurationPart` | Not registered: the archive would hold the tokens in clear text. Clusters are entered again after a restore | Accepted |
 | 19 | The SDK service endpoints and `/content` do not refuse a call with `X-Forwarded-For`, which the platform asks for | `ForwardedCallGuard` answers `403` to such a call on `/api/v1/service/*` and `/content/*`, before the SDK pipeline | Accepted |
+| 22 | Every outbound client is created with `AddVspcPluginHttpClient` | The connection test of the cluster dialog (`KastenClusterTester`) creates its own `SocketsHttpHandler` and `HttpClient` for each test, disposed afterwards: no redirect, the same `ReadOnlyGuardHandler`, a 10 second timeout, no retry, and a server certificate check against the candidate CA only (trust store first, name mismatch never accepted; the chain logic is `ClusterTrust.ChainsTo`, shared with the saved clusters). The candidate CA is not trusted yet. The shared client pools connections by host and port and checks the certificate only at the handshake, and `ClusterTrust` is a registry keyed by host, so a test through them could leave a connection validated by an untrusted CA for the next read of a saved cluster (which would send its saved token there), reuse a connection of a saved cluster, and change the trust of concurrent reads. Regression tests in `ClusterTestRouteTests` | Accepted |
 
 Items 15 to 17 change the handler that the SDK builds, through `HttpClientFactoryOptions` registered
 after `AddVspcPluginHttpClient`. The tests prove that the change takes effect with SDK 9.4.0.37477
@@ -68,8 +70,8 @@ the plugin fail at the first call, not fall back to the SDK default.
 - VSPC calls the purge endpoint before uninstall. The SDK empties the plugin data directory.
 - The SDK 9.4.0 brings transitive packages with known vulnerabilities. `Service.csproj` pins patched
   versions, as the template does.
-- Plugin alarms: one template, `kasten.cluster-health`. Its knowledge texts are English only: the
-  service has no localization resources. The template listens to no alarm update stream
+- Plugin alarms: one template, `kasten.cluster-health`. Its knowledge texts, and the alarm name
+  and description, follow the portal language (item 21). The template listens to no alarm update stream
   (`SubscribeUpdatesAsync`); an alarm that an operator resolves while its problem lasts comes back at
   the next read, as the SDK rules describe. The plugin offers no alarm switch.
 - `[PluginSecret]` encrypts only a `string` property placed directly on the registered type. A token in

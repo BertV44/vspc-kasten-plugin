@@ -15,9 +15,10 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage, useKastenApi } from '../api';
-import type { ClusterInput, ClusterSummary } from '../api';
+import type { ClusterInput, ClusterSummary, ClusterTestResult } from '../api';
 import type { PluginLang } from '../configs/lang';
 import { endpointPattern, looksLikePem, namespacePattern, tokenScopeChanged } from './cluster-form';
+import { readErrorText } from './status';
 
 interface ClusterForm {
     name: string;
@@ -45,6 +46,7 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
     const [value, setValue] = useState<ClusterForm>();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string>();
+    const [testResult, setTestResult] = useState<ClusterTestResult>();
 
     useEffect(() => {
         if (!clusterId) {
@@ -98,27 +100,54 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
         return validator.result();
     };
 
-    const save = async () => {
+    /** The validated form as the service takes it, or undefined while a field is wrong. */
+    const body = (): ClusterInput | undefined => {
         if (!formApi.validate()) {
             validationState.markAsForce();
-            return;
+            return undefined;
         }
         const form = formApi.value;
         // The token travels only when the user typed one.
-        const body: ClusterInput = {
+        return {
             name: form.name.trim(),
             endpoint: form.endpoint.trim(),
             kastenNamespace: form.kastenNamespace.trim(),
             caCertificatePem: form.caCertificatePem.trim(),
             ...(form.token && form.token !== defaultMaskPlaceholder && { token: form.token.trim() }),
         };
+    };
+
+    // Reads the policies of the cluster with the form as it is. Nothing is saved.
+    const test = async () => {
+        const input = body();
+        if (!input || loading) {
+            return;
+        }
         setLoading(true);
         setError(undefined);
+        setTestResult(undefined);
+        try {
+            setTestResult(await api.testCluster({ ...input, ...(clusterId && { id: clusterId }) }));
+        } catch (reason) {
+            setError(errorMessage(reason, t($ => $.TEST_NOT_DONE)));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const save = async () => {
+        const input = body();
+        if (!input || loading) {
+            return;
+        }
+        setLoading(true);
+        setError(undefined);
+        setTestResult(undefined);
         try {
             if (clusterId) {
-                await api.update(clusterId, body);
+                await api.update(clusterId, input);
             } else {
-                await api.create(body);
+                await api.create(input);
             }
             onSaved();
             onClose();
@@ -136,12 +165,19 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
             loading={loading}
             onRequestClose={onClose}
             actions={[
-                { text: t($ => $.SAVE), onClick: () => void save(), disabled: !value },
+                { text: t($ => $.SAVE), onClick: () => void save(), disabled: !value || loading },
+                { text: t($ => $.TEST), view: ACTION_VIEW.secondary, onClick: () => void test(), disabled: !value || loading },
                 { text: t($ => $.CANCEL), view: ACTION_VIEW.secondary, onClick: onClose },
             ]}
         >
             <StackView direction={STACK_DIRECTION.column} gap={STACK_GAP.m}>
                 {error && <NoteBarSh status={NOTEBAR_STATUS.error} compact>{error}</NoteBarSh>}
+                {testResult?.succeeded && <NoteBarSh status={NOTEBAR_STATUS.success} compact>{t($ => $.TEST_SUCCEEDED)}</NoteBarSh>}
+                {testResult && !testResult.succeeded && (
+                    <NoteBarSh status={NOTEBAR_STATUS.error} compact>
+                        {t($ => $.TEST_FAILED)} {testResult.error ? readErrorText(t, testResult.error) : testResult.message}
+                    </NoteBarSh>
+                )}
                 <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.READ_ONLY_TOKEN_HINT)}</NoteBarSh>
                 {value && (
                     <FormOld
@@ -149,7 +185,10 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                         externalFormApi={formApi}
                         validate={validate}
                         validationState={validationState}
-                        onChange={next => setValue({ ...next })}
+                        onChange={next => {
+                            setValue({ ...next });
+                            setTestResult(undefined);
+                        }}
                     >
                         <FormLayout inlineLabel>
                             <TextInputSh name='name' label={t($ => $.FIELD_NAME)} width={CONTROL_WIDTH.full} maxLength={100} required />

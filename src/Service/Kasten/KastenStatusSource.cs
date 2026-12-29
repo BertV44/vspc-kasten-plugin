@@ -3,6 +3,7 @@ using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Scheduling;
 using Veeam.VSPC.Plugin.SDK.Scoping;
 using Veeam.VSPC.Plugin.SDK.Status;
+using VspcKastenPlugin.Localized;
 
 namespace VspcKastenPlugin.Kasten;
 
@@ -29,7 +30,7 @@ public sealed class KastenStatusSource(
         var clusters = (await store.ListAsync(PluginOwners.Provider, ct)).Where(cluster => cluster.IsComplete).ToList();
         if (clusters.Count == 0)
         {
-            return PluginStatusReport.NotConfigured("No Kasten cluster is configured.");
+            return PluginStatusReport.NotConfigured(Resources.StatusNotConfigured);
         }
 
         var now = time.GetUtcNow();
@@ -45,20 +46,20 @@ public sealed class KastenStatusSource(
 
             if (reasons.Contains(HealthReason.TokenRejected) || token.State == TokenState.Expired)
             {
-                issues.Add(new PluginStatusIssue(TokenRejectedCode, $"The token of the cluster {cluster.Name} is expired or rejected.", PluginIssueLevel.Error, detectedAt));
+                issues.Add(new PluginStatusIssue(TokenRejectedCode, ResourcesTemplates.IssueTokenRejected.Format(cluster: cluster.Name), PluginIssueLevel.Error, detectedAt));
             }
             else if (token.State == TokenState.ExpiringSoon)
             {
-                issues.Add(new PluginStatusIssue(TokenExpiringCode, $"The token of the cluster {cluster.Name} expires soon.", PluginIssueLevel.Warning, detectedAt));
+                issues.Add(new PluginStatusIssue(TokenExpiringCode, ResourcesTemplates.IssueTokenExpiring.Format(cluster: cluster.Name), PluginIssueLevel.Warning, detectedAt));
             }
 
             if (reasons.Contains(HealthReason.ClusterUnreadable))
             {
-                issues.Add(new PluginStatusIssue(ClusterUnreadableCode, $"The cluster {cluster.Name} cannot be read.", PluginIssueLevel.Error, detectedAt));
+                issues.Add(new PluginStatusIssue(ClusterUnreadableCode, ResourcesTemplates.IssueClusterUnreadable.Format(cluster: cluster.Name), PluginIssueLevel.Error, detectedAt));
             }
             else if (reasons.Contains(HealthReason.ReadIncomplete))
             {
-                issues.Add(new PluginStatusIssue(ReadIncompleteCode, $"Part of the cluster {cluster.Name} cannot be read.", PluginIssueLevel.Warning, detectedAt));
+                issues.Add(new PluginStatusIssue(ReadIncompleteCode, ResourcesTemplates.IssueReadIncomplete.Format(cluster: cluster.Name), PluginIssueLevel.Warning, detectedAt));
             }
 
             // The cluster alarm names every reason of the cluster, so it tells these issues too.
@@ -74,9 +75,9 @@ public sealed class KastenStatusSource(
         }
 
         return issues.Count == 0
-            ? new PluginStatusReport(PluginConfigurationStatus.Configured, $"{clusters.Count} Kasten clusters configured.", [])
+            ? new PluginStatusReport(PluginConfigurationStatus.Configured, ResourcesTemplates.StatusConfigured.Format(count: clusters.Count), [])
             // ConfigurationFailed when every issue has an alarm that VSPC took, so that VSPC does not raise
             // its "Plugin state" alarm for the same problem; ConfiguredWithIssues otherwise.
-            : new PluginStatusReport(PluginStatusState.Of(issues, alarmed.Contains), "Some Kasten clusters need attention.", issues);
+            : new PluginStatusReport(PluginStatusState.Of(issues, alarmed.Contains), Resources.StatusNeedsAttention, issues);
     }
 }

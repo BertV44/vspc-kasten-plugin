@@ -66,6 +66,11 @@ a read-only ServiceAccount, its token and the CA of the API server.
 - **CA certificate (PEM)**: the CA that signs the API server certificate. Leave it empty only when the
   VSPC server already trusts that certificate.
 
+**Test** reads the Kasten policies of the cluster with the values in the dialog and shows the result in
+the dialog: the cluster answered, or why not (token rejected, certificate not trusted, cluster not
+reachable, ...). It saves nothing. When you edit a saved cluster and leave the token as it is, the test
+uses the saved token, as long as the address and the CA are unchanged.
+
 When you change the address or the CA, enter the token again: the plugin never sends a saved token to
 another server or under another trust. **Remove** takes the cluster out of the plugin; nothing changes
 on the cluster.

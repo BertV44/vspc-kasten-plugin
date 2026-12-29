@@ -139,3 +139,10 @@ variable differs between English and French.
 
 French reaches the package through the service: `src/Service/Locales/locales-manifest.json` lists the
 languages, and the bundle builder takes their UI texts from the UI build.
+
+The texts of the service (plugin card, alarms, validation messages) are in `src/Service/Resources.resx`
+(English) and `src/Service/Locales/fr/service/overrides.json` (French, keys
+`VspcKastenPlugin.Private.Resources:<Name>`). The build generates `Resources.<Name>` and
+`ResourcesTemplates.<Name>.Format(placeholder: value)` in the namespace `VspcKastenPlugin.Localized`, and
+writes the English strings to `src/Service/obj/Localization/en/service/`. A new text needs an entry in
+both files, with the same `{placeholders}`. The audit events and the log lines stay English.

@@ -44,7 +44,7 @@ public sealed class KastenApiClient(IHttpClientFactory clients, ClusterTrust tru
 {
     public const string HttpClientName = "KastenApi";
 
-    public async Task<KastenList> ListAsync(KastenCluster cluster, KastenResource resource, CancellationToken cancellationToken)
+    public Task<KastenList> ListAsync(KastenCluster cluster, KastenResource resource, CancellationToken cancellationToken)
     {
         if (!cluster.IsComplete)
         {
@@ -52,7 +52,20 @@ public sealed class KastenApiClient(IHttpClientFactory clients, ClusterTrust tru
         }
 
         trust.Register(cluster);
-        var client = clients.CreateClient(HttpClientName);
+        return ListAsync(clients.CreateClient(HttpClientName), cluster, resource, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists through a client the caller owns, and does not touch the shared trust registry: the connection
+    /// test of an unsaved cluster uses its own client, so that its CA never reaches a saved cluster's reads.
+    /// </summary>
+    public async Task<KastenList> ListAsync(HttpClient client, KastenCluster cluster, KastenResource resource, CancellationToken cancellationToken)
+    {
+        if (!cluster.IsComplete)
+        {
+            throw new KastenReadException(new ReadError(ReadErrorKind.TokenRejected));
+        }
+
         var settings = options.Value;
         var path = KastenPaths.ListPath(resource, cluster.KastenNamespace);
         var items = new List<JsonElement>();

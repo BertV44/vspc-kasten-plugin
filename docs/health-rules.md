@@ -62,7 +62,8 @@ Each cluster has one VSPC alarm, **Kasten cluster health**, that follows its sta
 - Activation id `kasten.cluster-health.<cluster id>`, so a restart or a new read updates the same alarm.
 - Object: the cluster (type `Kasten cluster`, its name and id). No organization: the clusters belong to
   the provider.
-- The description lists the reasons in English; the alarm name ends with the state.
+- The description lists the reasons in the portal language (English or French); the alarm name ends with
+  the state, in the same language. The template name, `Kasten cluster health`, stays English.
 - Removing a cluster from the plugin resolves its alarm.
 - An operator who resolves an alarm while the problem lasts sees it again at the next read, within
   5 minutes.
