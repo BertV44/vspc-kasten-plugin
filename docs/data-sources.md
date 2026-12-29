@@ -117,6 +117,14 @@ The plugin records, for every read of a cluster, counts and names derived from t
 file for 30 days ([health rules](health-rules.md#history-and-trends)). It stores no new field from the
 cluster, no token and no error text.
 
+Billing uses no new field: it counts, per cluster, `RestorePointSection.NamespaceCount - StaleCount` from
+the last read (namespaces with a restore point that is not older than `Kasten:RestorePointMaxAgeHours`),
+and only when that section was read without error and was not cut. The count does not exclude the Kasten
+namespace: `kasten-io` is counted when it has a restore point that is not stale. On the test cluster (oc01) Kasten's
+own disaster recovery policy (`k10-disaster-recovery-policy`, namespace `kasten-io`) produces restore points. It is not
+verified whether those should count as a protected namespace for billing; today they do, so an operator can expect
+`kasten-io` in the count.
+
 ## Not read
 
 Prometheus metrics, `/details` subresources, RestorePoint `spec` and `/details`, RestoreActions, Applications, the Kasten dashboard API.

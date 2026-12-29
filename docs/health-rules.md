@@ -72,8 +72,13 @@ Each cluster has one VSPC alarm, **Kasten cluster health**, that follows its sta
 | Unknown (not read yet) | Unchanged |
 
 - Activation id `kasten.cluster-health.<cluster id>`, so a restart or a new read updates the same alarm.
-- Object: the cluster (type `Kasten cluster`, its name and id). No organization: the clusters belong to
-  the provider.
+- Object: the cluster (type `Kasten cluster`, its name and id). Organization: the company the cluster is
+  linked to, if any (per the SDK docs the alarm is then in that company's scope and its administrators see
+  it); with no company, no organization: the provider's alarm. If VSPC refuses an activation that carries a
+  company, the plugin logs it and raises the alarm again without an organization. The SDK docs do not say
+  that an activation can move to another organization, so when the company of a cluster changes the raised
+  alarms (cluster and policy) are resolved and the next read raises them again for the new company. Not
+  verified on a VSPC server.
 - The description lists the reasons in the portal language (English or French); the alarm name ends with
   the state, in the same language. The template name, `Kasten cluster health`, stays English.
 - Removing a cluster from the plugin resolves its alarm.
@@ -90,8 +95,8 @@ default), the plugin raises one more alarm for each policy whose last RunAction 
 - Template `kasten.policy-failed` (name `Kasten policy failed`, in English), severity Error.
 - Activation id `kasten.policy-failed.<cluster id>.<policy name>`, the policy name with every character
   other than `A-Z a-z 0-9 . _ -` replaced by `_` (so no `:`, which VSPC splits alarm keys at).
-- Object: the policy (type `Kasten policy`, name `<cluster name>/<policy name>`, a stable id). No
-  organization.
+- Object: the policy (type `Kasten policy`, name `<cluster name>/<policy name>`, a stable id). The same
+  organization as the cluster alarm (the linked company, else none).
 - The description gives the error of the run when Kasten reported one (`status.error.message`, not seen on a
   real failure yet).
 - A **paused** policy raises no alarm. The last run of a policy is its newest RunAction, found by the policy

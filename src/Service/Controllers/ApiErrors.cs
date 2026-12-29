@@ -17,6 +17,9 @@ public static class ApiErrors
 
     public static ObjectResult NotFound(string message) => Result(StatusCodes.Status404NotFound, message);
 
+    /// <summary>VSPC, which this service calls with the plugin API key, did not answer.</summary>
+    public static ObjectResult BadGateway(string message) => Result(StatusCodes.Status502BadGateway, message);
+
     private static ObjectResult Result(int status, string message) =>
         new(new Body([new Error(message, "logical", status)])) { StatusCode = status };
 }

@@ -31,10 +31,11 @@ public sealed class SettingsController(
     IPluginSettings<KastenSettings> settings,
     IPluginOwnerScopeAccessor owner,
     IVspcAuditLog audit,
-    ClusterAlarms alarms) : ControllerBase
+    ClusterAlarms alarms,
+    KastenBilling billing) : ControllerBase
 {
-    /// <summary>Per-policy alarms are offered. Billing comes in a later version: its setting is stored, and nothing reads it yet.</summary>
-    public static readonly SettingsFeatures Features = new(PerPolicyAlarms: true, Billing: false);
+    /// <summary>Per-policy alarms and billing are offered.</summary>
+    public static readonly SettingsFeatures Features = new(PerPolicyAlarms: true, Billing: true);
 
     private Guid OwnerUid => owner.Require().OwnerUid;
 
@@ -66,6 +67,13 @@ public sealed class SettingsController(
         if (!updated.PerPolicyAlarmsEnabled)
         {
             await alarms.ResolveAllPolicyAlarmsAsync(cancellationToken);
+        }
+
+        // Turned on: the charge is registered now, not at the next start. Turned off: it stays registered and only the
+        // daily usage stops (KastenBilling.EnsureChargesAsync). A failure is logged inside and tried again later.
+        if (updated.BillingEnabled)
+        {
+            await billing.EnsureChargesAsync(cancellationToken);
         }
 
         // A save that moves nothing leaves no record.

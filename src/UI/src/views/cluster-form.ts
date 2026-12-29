@@ -19,3 +19,41 @@ export const tokenScopeChanged = (
 ): boolean =>
     form.endpoint.trim().replace(/\/$/, '').toLowerCase() !== saved.endpoint.toLowerCase()
     || form.caCertificatePem.trim() !== (saved.caCertificatePem ?? '').trim();
+
+/** One row of the company list. An empty uid stands for no company. */
+export interface CompanyChoice {
+    uid: string;
+    name: string;
+}
+
+/**
+ * The choices of the company list: "no company" first, then the companies VSPC returned. The company the cluster is
+ * already linked to is always present, even when the service did not return it (VSPC did not answer, the list was cut,
+ * or the company is gone), so that saving the dialog does not unlink the cluster by accident.
+ */
+export const companyChoices = (
+    companies: { uid: string; name: string }[],
+    current: { uid?: string | null; name?: string | null } | undefined,
+    noCompany: string,
+    unknown: (uid: string) => string,
+): CompanyChoice[] => {
+    const choices: CompanyChoice[] = [{ uid: '', name: noCompany }];
+    if (current?.uid && !companies.some(company => company.uid === current.uid)) {
+        choices.push({ uid: current.uid, name: current.name ?? unknown(current.uid) });
+    }
+    return [...choices, ...companies];
+};
+
+/** The company of a cluster as a line of text: its name, else the uid marked unknown or alone, else nothing. */
+export const companyLabel = (
+    cluster: { companyUid?: string | null; companyName?: string | null; companyUnknown?: boolean },
+    unknown: (uid: string) => string,
+): string => {
+    if (!cluster.companyUid) {
+        return '';
+    }
+    if (cluster.companyName) {
+        return cluster.companyName;
+    }
+    return cluster.companyUnknown ? unknown(cluster.companyUid) : cluster.companyUid;
+};

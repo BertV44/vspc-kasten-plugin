@@ -30,6 +30,21 @@ public sealed class KastenCluster : PluginConnection
     /// <summary>When the token was saved, for a token that carries no expiry of its own.</summary>
     public DateTimeOffset? TokenSavedAt { get; set; }
 
+    /// <summary>
+    /// The VSPC company this cluster is linked to, or null. It scopes the alarms and the audit events of the
+    /// cluster to the company, and is the company that billing reports the protected namespaces for. It does not
+    /// change who sees the plugin pages: Portal Administrators and Portal Operators only.
+    /// </summary>
+    public Guid? CompanyUid { get; set; }
+
+    /// <summary>
+    /// True when <paramref name="current"/> (the cluster as saved now) still has the address, Kasten namespace, CA and token this one was
+    /// read with. A read of a cluster that no longer matches is stale: it must not be cached, recorded or alarmed.
+    /// </summary>
+    public bool IsSameReadTarget(KastenCluster? current) =>
+        current is not null && current.Endpoint == Endpoint && current.KastenNamespace == KastenNamespace
+        && current.CaCertificatePem == CaCertificatePem && current.Token == Token;
+
     [JsonIgnore]
     public bool IsComplete => !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(Token);
 }

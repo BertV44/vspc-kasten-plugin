@@ -89,6 +89,8 @@ a read-only ServiceAccount, its token and the CA of the API server.
   token. Once saved it is never shown again; leave the field as it is to keep it.
 - **CA certificate (PEM)**: the CA that signs the API server certificate. Leave it empty only when the
   VSPC server already trusts that certificate.
+- **Company** (optional): the VSPC company that this cluster serves. The list is read by the plugin from
+  VSPC (at most 500 companies, searchable). See [Link a cluster to a company](#link-a-cluster-to-a-company).
 
 **Test** reads the Kasten policies of the cluster with the values in the dialog and shows the result in
 the dialog: the cluster answered, or why not (token rejected, certificate not trusted, cluster not
@@ -98,6 +100,25 @@ uses the saved token, as long as the address and the CA are unchanged.
 When you change the address or the CA, enter the token again: the plugin never sends a saved token to
 another server or under another trust. **Remove** takes the cluster out of the plugin; nothing changes
 on the cluster.
+
+### Link a cluster to a company
+
+A cluster can be linked to one VSPC company. The link has three effects, and no other:
+
+- The alarms of the cluster (cluster health and, when on, per policy) are raised for that company, so
+  that the administrators of the company see them in VSPC. Without a company they are the provider's.
+- The audit events about the cluster (added, changed, removed) are filed under that company.
+- Billing (off by default) counts the protected namespaces of the cluster for that company.
+
+The plugin pages do not change for anyone: only Portal Administrators and Portal Operators see the
+Clusters page, the details and the Settings, whatever the link. Company and reseller users get nothing
+from the plugin. The Clusters page has a Company column, hidden by default (column chooser), and the
+details panel shows the company.
+
+A company that VSPC does not return is refused when you save. When VSPC has no answer, the dialog says that
+the list could not be loaded and keeps the saved link as it is. A company that is deleted in VSPC after the
+link is kept and shown as "Unknown company"; choose another or "No company" to change it. When you change
+the company of a cluster, its raised alarms are resolved and raised again for the new company at the next read.
 
 ## Renew a token
 
@@ -121,7 +142,7 @@ refused until it has a token. Choose Edit, enter the token of the ServiceAccount
 
 ## Settings
 
-The Settings page holds the **Summary e-mail** and the **policy alarms** (see Alarms).
+The Settings page holds the **Summary e-mail**, the **policy alarms** (see Alarms) and **Billing**.
 
 The **Summary e-mail** is off by default. When on, the plugin sends one
 e-mail a day (07:00 UTC unless the service schedule is changed) to the portal administrators, through the
@@ -129,6 +150,30 @@ mail server of VSPC: the number of clusters per health state and a table of the 
 look, with the reasons and the token expiry. By default nothing is sent when every cluster is Healthy.
 Nothing is sent either when VSPC has no mail server or sender set up. A Portal Operator sees the
 settings and cannot change them.
+
+**Billing** is off by default. When on, the plugin reports to VSPC, once a day, how many application
+namespaces of the clusters linked to a company have a restore point that is not older than the limit
+(48 hours by default), so that VSPC can put them on the company's invoice:
+
+- One item, **Kasten protected namespaces**, under the category **Kasten K10 (community plugin)**, in units.
+  VSPC bills the average of the daily values of the invoice period. How VSPC treats a day without a report
+  in that average is not documented by the SDK (assumed left out, not verified on a VSPC server).
+- The provider sets the price in the VSPC **subscription plans**; the item reaches an invoice only when
+  the plan of the company prices it.
+- One value per company and day, on the default location of the company. Clusters of the same company add
+  up. The value is the state at 01:30 UTC (the daily job), and a later run on the same day replaces it.
+- A company is left out for that day when one of its linked clusters has no complete recent read (not read
+  in the last hour, restore points unreadable or cut), or when VSPC does not know its default location. The
+  plugin logs which. A cluster without a company is never billed.
+- The value is a snapshot at 01:30 UTC, not a full-day figure. After a restart of the plugin service around
+  that time the plugin has not read the clusters yet, so every company is skipped that day and the day is
+  lost: it is not billed and not retried, and never over-billed.
+- Kasten's own namespace `kasten-io` is counted like any other namespace when it has a fresh restore point.
+  Whether Kasten's disaster recovery restore points (policy `k10-disaster-recovery-policy`, seen on the test
+  cluster) should count as a protected namespace is not verified: expect `kasten-io` in the count when
+  that policy runs.
+- Turning billing off stops the reports. The item stays registered in VSPC, so that the history and the
+  prices already set are kept.
 
 ## Alarms
 

@@ -6,8 +6,11 @@ using Veeam.VSPC.Plugin.SDK.Scoping;
 
 namespace VspcKastenPlugin.Kasten;
 
-/// <summary>A cluster as the configuration backup keeps it. No token and no date of a token: a token is never exported.</summary>
-public sealed record ClusterBackupEntry(Guid Id, string? Name, string? Endpoint, string? KastenNamespace, string? CaCertificatePem);
+/// <summary>
+/// A cluster as the configuration backup keeps it. No token and no date of a token: a token is never exported. The
+/// company link is a plain uid; an archive without it (an older one) leaves the cluster unlinked.
+/// </summary>
+public sealed record ClusterBackupEntry(Guid Id, string? Name, string? Endpoint, string? KastenNamespace, string? CaCertificatePem, Guid? CompanyUid = null);
 
 public sealed record ClusterBackupFile(int Version, IReadOnlyList<ClusterBackupEntry> Clusters);
 
@@ -25,6 +28,7 @@ public sealed record ClusterBackupFile(int Version, IReadOnlyList<ClusterBackupE
 public sealed class ClusterConfigurationPart(
     IPluginConnectionStore<KastenCluster> store,
     ClusterStatusCache cache,
+    ClusterAlarms alarms,
     IOptions<KastenOptions> options,
     ILogger<ClusterConfigurationPart> logger) : IPluginConfigurationPart
 {
@@ -42,7 +46,7 @@ public sealed class ClusterConfigurationPart(
         var clusters = await store.ListAsync(PluginOwners.Provider, ct);
         var entries = clusters
             .OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(cluster => new ClusterBackupEntry(cluster.Id, cluster.Name, cluster.Endpoint, cluster.KastenNamespace, cluster.CaCertificatePem))
+            .Select(cluster => new ClusterBackupEntry(cluster.Id, cluster.Name, cluster.Endpoint, cluster.KastenNamespace, cluster.CaCertificatePem, cluster.CompanyUid))
             .ToList();
         await export.WriteJsonAsync(FileName, new ClusterBackupFile(CurrentVersion, entries), ct);
     }
@@ -81,8 +85,15 @@ public sealed class ClusterConfigurationPart(
             cluster.Endpoint = entry.Endpoint;
             cluster.KastenNamespace = entry.KastenNamespace!;
             cluster.CaCertificatePem = entry.CaCertificatePem;
+            var companyChanged = existing.ContainsKey(entry.Id) && cluster.CompanyUid != entry.CompanyUid;
+            cluster.CompanyUid = entry.CompanyUid;
             await store.SaveAsync(PluginOwners.Provider, cluster, ct);
             cache.Remove(cluster.Id);
+            if (companyChanged)
+            {
+                // Alarms raised for the old company are resolved; the next read raises them again for the new one.
+                await alarms.ResolveForCompanyChangeAsync(cluster.Id, cluster.Name, ct);
+            }
         }
 
         var kept = incoming.Select(entry => entry.Id).ToHashSet();
@@ -147,7 +158,8 @@ public sealed class ClusterConfigurationPart(
                 }
             }
 
-            result.Add(new ClusterBackupEntry(entry.Id, name, endpoint.GetLeftPart(UriPartial.Authority), kastenNamespace, ca));
+            // The company is not checked against VSPC: the archive may come from another VSPC, and the pages show an unknown company as such.
+            result.Add(new ClusterBackupEntry(entry.Id, name, endpoint.GetLeftPart(UriPartial.Authority), kastenNamespace, ca, entry.CompanyUid == Guid.Empty ? null : entry.CompanyUid));
         }
 
         if (result.Select(entry => entry.Id).Distinct().Count() != result.Count)

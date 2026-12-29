@@ -50,9 +50,22 @@ export interface ClusterSummary {
     hasCaCertificate: boolean;
     caCertificatePem?: string | null;
     token: TokenInfo;
+    /** The VSPC company the cluster is linked to, if any. */
+    companyUid?: string | null;
+    /** Absent when VSPC did not answer or does not know the company. */
+    companyName?: string | null;
+    /** True when VSPC answered with its whole company list and the linked company is not in it. */
+    companyUnknown?: boolean;
 }
 
-export interface ClusterOverview {
+/** The company of a cluster, as the summary and the overview carry it. */
+export interface ClusterCompany {
+    companyUid?: string | null;
+    companyName?: string | null;
+    companyUnknown?: boolean;
+}
+
+export interface ClusterOverview extends ClusterCompany {
     id: string;
     name: string;
     endpoint: string;
@@ -197,10 +210,24 @@ export interface ClusterInput {
     kastenNamespace: string;
     token?: string;
     caCertificatePem: string;
+    /** The VSPC company to link the cluster to; null for none. */
+    companyUid: string | null;
+}
+
+/** A VSPC company, uid and name only (src/Service/Controllers/CompaniesController.cs). */
+export interface CompanyOption {
+    uid: string;
+    name: string;
+}
+
+/** At most 500 companies, by name. `truncated`: VSPC has more than `items` holds. */
+export interface CompanyList {
+    items: CompanyOption[];
+    truncated: boolean;
 }
 
 /** The body of a connection test: the dialog fields, and the saved cluster being edited. */
-export interface ClusterTestInput extends ClusterInput {
+export interface ClusterTestInput extends Omit<ClusterInput, 'companyUid'> {
     /** The saved cluster being edited. With no token, its saved token is used while the address and the CA stay the same. */
     id?: string;
 }
@@ -267,6 +294,11 @@ export class KastenApi {
 
     update(id: string, input: ClusterInput): Promise<ClusterSummary> {
         return this.transport.put<ClusterInput, ClusterSummary>(at(cluster(id)), input as ClusterInput & BaseRequestData, options(false));
+    }
+
+    /** The VSPC companies a cluster can be linked to, read by the service. Portal Administrator only. */
+    getCompanies(): Promise<CompanyList> {
+        return this.transport.get<unknown, CompanyList>(at('/companies'), undefined, options(false));
     }
 
     /** Reads the policies of the cluster of the dialog now. Saves nothing. */

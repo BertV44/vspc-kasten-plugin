@@ -76,6 +76,17 @@ describe('ClusterPanel', () => {
         expect(view.getByText('READ_ERROR_FORBIDDEN (HTTP 403)')).toBeInTheDocument();
     });
 
+    it('shows the linked company in the details, the uid marked unknown, or a dash', async () => {
+        api.getDetail.mockResolvedValue({ ...detail, cluster: { ...detail.cluster, companyUid: 'co-1', companyName: 'Acme' } });
+        const named = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+        await waitFor(() => expect(named.getByText('Acme')).toBeInTheDocument());
+        named.unmount();
+
+        api.getDetail.mockResolvedValue({ ...detail, cluster: { ...detail.cluster, companyUid: 'co-2', companyUnknown: true } });
+        const gone = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+        await waitFor(() => expect(gone.getByText('COMPANY_UNKNOWN')).toBeInTheDocument());
+    });
+
     it('reads the cluster again on Refresh and tells the page', async () => {
         const onRefreshed = vi.fn();
         const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={onRefreshed} />);

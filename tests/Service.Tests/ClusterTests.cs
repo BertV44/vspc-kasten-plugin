@@ -16,6 +16,7 @@ internal static class Api
 {
     public const string Clusters = "/api/v1/kasten/clusters";
     public const string Overview = "/api/v1/kasten/overview";
+    public const string Companies = "/api/v1/kasten/companies";
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -75,6 +76,7 @@ public sealed class ClusterBoundaryTests(PluginHost host) : IClassFixture<Plugin
     {
         { "GET", Api.Clusters },
         { "GET", Api.Overview },
+        { "GET", Api.Companies },
         { "GET", $"{Some}/status" },
         { "GET", $"{Some}/history?days=7" },
         { "POST", $"{Some}/refresh" },
@@ -115,6 +117,7 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
         {
             data.Add(user, "GET", Api.Clusters);
             data.Add(user, "GET", Api.Overview);
+            data.Add(user, "GET", Api.Companies);
             data.Add(user, "GET", $"{Some}/status");
             data.Add(user, "GET", $"{Some}/history?days=7");
             data.Add(user, "POST", $"{Some}/refresh");

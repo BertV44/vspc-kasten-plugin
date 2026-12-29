@@ -38,7 +38,7 @@ public sealed class SettingsDefaultsTests(TrustedPluginHost host) : IClassFixtur
         Assert.True(settings.SummaryEmailOnlyWithProblems);
         Assert.False(settings.PerPolicyAlarmsEnabled);
         Assert.False(settings.BillingEnabled);
-        Assert.Equal(new SettingsFeatures(true, false), settings.Features);
+        Assert.Equal(new SettingsFeatures(true, true), settings.Features);
     }
 }
 
@@ -94,13 +94,30 @@ public sealed class SettingsTests(TrustedPluginHost host) : IClassFixture<Truste
     }
 
     [Fact]
-    public async Task Billing_is_stored_and_still_reported_as_unavailable()
+    public async Task Billing_is_offered_and_turning_it_on_registers_the_charge_once()
     {
+        host.Billing.ClearReceivedCalls();
+
         using var response = await host.SendAsync(HttpMethod.Put, SettingsApi.Settings, PluginTestUsers.ProviderAdmin, new KastenSettingsInput(null, null, true, true));
         var saved = await response.ReadAsync<KastenSettingsView>();
 
         Assert.True(saved.PerPolicyAlarmsEnabled);
         Assert.True(saved.BillingEnabled);
-        Assert.Equal(new SettingsFeatures(true, false), saved.Features);
+        Assert.Equal(new SettingsFeatures(true, true), saved.Features);
+        await host.Billing.Received(1).RegisterChargesAsync(
+            Arg.Is<IReadOnlyCollection<Veeam.VSPC.Plugin.SDK.Billing.VspcCharge>>(charges => charges.Count == 1 && charges.Single().Uid == VspcKastenPlugin.Kasten.KastenCharges.ProtectedNamespacesUid),
+            Arg.Any<CancellationToken>());
+
+        // Saved again, or turned off: nothing more is registered, and the charge is not removed.
+        host.Billing.ClearReceivedCalls();
+        using (await host.SendAsync(HttpMethod.Put, SettingsApi.Settings, PluginTestUsers.ProviderAdmin, new KastenSettingsInput(null, null, null, true)))
+        {
+        }
+
+        using (await host.SendAsync(HttpMethod.Put, SettingsApi.Settings, PluginTestUsers.ProviderAdmin, new KastenSettingsInput(null, null, null, false)))
+        {
+        }
+
+        Assert.Empty(host.Billing.ReceivedCalls());
     }
 }

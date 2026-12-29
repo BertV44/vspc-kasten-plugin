@@ -18,6 +18,7 @@ public sealed class ClusterOverviews(
     IPluginConnectionStore<KastenCluster> store,
     ClusterStatusCache cache,
     ReadHistoryStore history,
+    CompanyDirectory companies,
     IOptions<KastenOptions> options,
     TimeProvider time) : IClusterOverviews
 {
@@ -25,6 +26,8 @@ public sealed class ClusterOverviews(
     {
         var now = time.GetUtcNow();
         var clusters = await store.ListAsync(ownerUid, ct);
+        // VSPC is asked for the company names only when a cluster is linked to a company.
+        var list = clusters.Any(cluster => cluster.CompanyUid is not null) ? await companies.ListAsync(ct) : null;
 
         var unread = clusters.Where(cluster => cache.Get(cluster.Id) is null).Select(cluster => cluster.Id).ToList();
         var recorded = unread.Count == 0 ? new Dictionary<Guid, ReadRecord>() : await history.LatestAsync(unread, ct);
@@ -32,6 +35,7 @@ public sealed class ClusterOverviews(
         {
             var status = cache.Get(cluster.Id);
             var token = TokenExpiry.Describe(cluster, options.Value, now);
+            var (companyName, companyUnknown) = CompanyDirectory.Describe(cluster.CompanyUid, list);
             if (status is null && recorded.TryGetValue(cluster.Id, out var read))
             {
                 return new ClusterOverview(
@@ -46,7 +50,10 @@ public sealed class ClusterOverviews(
                     read.PausedPolicyCount,
                     read.FailedTotal ?? 0,
                     read.CompletedTotal ?? 0,
-                    FromHistory: true);
+                    FromHistory: true,
+                    CompanyUid: cluster.CompanyUid,
+                    CompanyName: companyName,
+                    CompanyUnknown: companyUnknown);
             }
 
             var actions = status?.Actions.Where(summary => summary.ByState is not null).ToList();
@@ -61,7 +68,10 @@ public sealed class ClusterOverviews(
                 status?.Policies.Items?.Count,
                 status?.Policies.Items?.Count(policy => policy.Paused),
                 actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Failed")),
-                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Complete")));
+                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Complete")),
+                CompanyUid: cluster.CompanyUid,
+                CompanyName: companyName,
+                CompanyUnknown: companyUnknown);
         })];
     }
 }

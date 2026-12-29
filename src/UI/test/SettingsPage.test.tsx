@@ -71,6 +71,19 @@ describe('SettingsPage', () => {
         await waitFor(() => expect(view.getAllByText('SETTINGS_SAVED').length).toBeGreaterThan(0));
     });
 
+    it('sends the billing setting once the service offers it, and shows its help', async () => {
+        api.getSettings.mockResolvedValue(settings({ perPolicyAlarms: true, billing: true }));
+        const view = renderInShell(<SettingsPage />);
+        await waitFor(() => expect(view.getAllByText('BILLING_ENABLED').length).toBeGreaterThan(0));
+        expect(view.getAllByText('BILLING_HELP').length).toBeGreaterThan(0);
+
+        fireEvent.click(view.getByRole('switch', { name: 'BILLING_ENABLED' }));
+        press(view.container, 'SAVE');
+
+        await waitFor(() => expect(api.saveSettings).toHaveBeenCalled());
+        expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ billingEnabled: true }));
+    });
+
     it('shows the Portal Operator the settings read-only, with no Save', async () => {
         const view = renderInShell(<SettingsPage />, { administrator: false });
 

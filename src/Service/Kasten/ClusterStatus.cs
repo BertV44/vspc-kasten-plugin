@@ -2,6 +2,9 @@ namespace VspcKastenPlugin.Kasten;
 
 /// <summary>What the browser gets for a cluster. Never the token.</summary>
 /// <param name="CaCertificatePem">The saved CA, which is public: the edit form shows it and sends it back.</param>
+/// <param name="CompanyUid">The VSPC company the cluster is linked to, or null.</param>
+/// <param name="CompanyName">The name of that company; null when VSPC did not answer or does not know the company.</param>
+/// <param name="CompanyUnknown">True when VSPC answered with its whole company list and the linked company is not in it.</param>
 public sealed record ClusterSummary(
     Guid Id,
     string Name,
@@ -9,7 +12,10 @@ public sealed record ClusterSummary(
     string KastenNamespace,
     bool HasCaCertificate,
     string? CaCertificatePem,
-    TokenInfo Token);
+    TokenInfo Token,
+    Guid? CompanyUid = null,
+    string? CompanyName = null,
+    bool CompanyUnknown = false);
 
 /// <summary>
 /// The state of one cluster, read live. Each section carries its own error, so a missing permission on
@@ -105,6 +111,7 @@ public sealed record ActionFailure(
 /// has not read the cluster since it started. The alarms and the plugin card do not use such a row.</param>
 /// <param name="FailedActions">Failed run, backup and export actions in the window.</param>
 /// <param name="CompletedActions">Completed run, backup and export actions in the window.</param>
+/// <param name="CompanyUid">The VSPC company the cluster is linked to, with its name and whether VSPC no longer knows it (see <see cref="ClusterSummary"/>).</param>
 public sealed record ClusterOverview(
     Guid Id,
     string Name,
@@ -117,7 +124,10 @@ public sealed record ClusterOverview(
     int? PausedPolicyCount,
     int? FailedActions,
     int? CompletedActions,
-    bool FromHistory = false);
+    bool FromHistory = false,
+    Guid? CompanyUid = null,
+    string? CompanyName = null,
+    bool CompanyUnknown = false);
 
 /// <param name="Status">The last read of the cluster, with its health; null before the first read.</param>
 public sealed record ClusterDetail(ClusterSummary Cluster, ClusterHealth Health, ClusterStatus? Status);

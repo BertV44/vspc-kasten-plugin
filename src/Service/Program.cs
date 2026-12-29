@@ -77,6 +77,14 @@ builder.Services.AddSingleton<IClusterOverviews, ClusterOverviews>();
 builder.Services.AddSingleton<SummaryEmailSender>();
 builder.Services.AddPluginJob<SummaryEmailJob>(SummaryEmailJob.DefaultCron);
 
+// Billing, off until a Portal Administrator turns it on: one charge, registered at start and when the setting is turned
+// on, and one usage value per company and day from the daily job. An operator changes the time under
+// VspcPlugin:Jobs:BillingUsageJob:Cron.
+builder.Services.AddSingleton<CompanyDirectory>();
+builder.Services.AddSingleton<KastenBilling>();
+builder.Services.AddHostedService<BillingChargePublisher>();
+builder.Services.AddPluginJob<BillingUsageJob>(BillingUsageJob.DefaultCron);
+
 // One VSPC alarm per cluster, raised and resolved with its health. The SDK registers the template.
 builder.Services.AddSingleton<IPluginAlarmTemplateSource, ClusterAlarmTemplates>();
 builder.Services.AddSingleton<ClusterAlarms>();

@@ -22,6 +22,7 @@ import type { TFunction } from 'i18next';
 
 import { errorMessage, useKastenApi } from '../api';
 import type { ActionFailure, ActionSummary, ClusterDetail, ClusterHistory, HistoryDay, PolicyStatus, ProfileStatus, ReadError, RestorePointNamespace, RestorePointSection } from '../api';
+import { companyLabel } from './cluster-form';
 import { DateText, HealthLine, readErrorText, reasonText, StatusLine, TokenLine } from './status';
 
 
@@ -226,6 +227,9 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                 <FieldLayout label={t($ => $.COLUMN_HEALTH)}><HealthLine state={detail.health.state} /></FieldLayout>
                 <FieldLayout label={t($ => $.COLUMN_ENDPOINT)}><Text>{detail.cluster.endpoint}</Text></FieldLayout>
                 <FieldLayout label={t($ => $.FIELD_NAMESPACE)}><Text>{detail.cluster.kastenNamespace}</Text></FieldLayout>
+                <FieldLayout label={t($ => $.FIELD_COMPANY)}>
+                    <Text>{companyLabel(detail.cluster, uid => t($ => $.COMPANY_UNKNOWN, { uid })) || '-'}</Text>
+                </FieldLayout>
                 <FieldLayout label={t($ => $.COLUMN_TOKEN)}><TokenLine token={detail.cluster.token} /></FieldLayout>
                 <FieldLayout label={t($ => $.COLUMN_CHECKED_AT)}><DateText value={status?.checkedAt} /></FieldLayout>
                 <FieldLayout label={t($ => $.COLUMN_K10_VERSION)}><Text>{report?.k10Version ?? '-'}</Text></FieldLayout>

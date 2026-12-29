@@ -12,6 +12,7 @@ import { errorMessage, useKastenApi } from '../api';
 import type { ClusterOverview } from '../api';
 import { ClusterDialog } from './ClusterDialog';
 import { ClusterPanel } from './ClusterPanel';
+import { companyLabel } from './cluster-form';
 import { DateText, HealthLine, reasonText, TokenLine } from './status';
 
 // The overview holds every cluster (at most 50, MaxClusters in the service): the grid sorts in the browser.
@@ -74,6 +75,14 @@ export const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
         width: 260,
     },
     { id: 'endpoint', title: t($ => $.COLUMN_ENDPOINT), cell: row => row.endpoint, minWidth: 220, hidden: true },
+    {
+        id: 'company',
+        title: t($ => $.COLUMN_COMPANY),
+        cell: row => companyLabel(row, uid => t($ => $.COMPANY_UNKNOWN, { uid })),
+        sorterFn: (a, b) => (a.companyName ?? a.companyUid ?? '').localeCompare(b.companyName ?? b.companyUid ?? ''),
+        minWidth: 180,
+        hidden: true,
+    },
 ];
 
 const severityOrder = { Unknown: 0, Healthy: 1, Warning: 2, Critical: 3 } as const;

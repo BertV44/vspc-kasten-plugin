@@ -222,4 +222,13 @@
   <data name="PolicyAlarmResolvedDisabled" xml:space="preserve">
     <value>The policy alarms of the Kasten cluster {cluster} are turned off.</value>
   </data>
+  <data name="AlarmResolvedCompanyChanged" xml:space="preserve">
+    <value>The Kasten cluster {cluster} was linked to another company. The alarm is raised again for the new company at the next read, if the problem is still there.</value>
+  </data>
+  <data name="CompanyUnknown" xml:space="preserve">
+    <value>The company does not exist in VSPC.</value>
+  </data>
+  <data name="CompaniesUnavailable" xml:space="preserve">
+    <value>VSPC did not return the list of companies. Try again later.</value>
+  </data>
 </root>

@@ -2,7 +2,10 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Configuration;
 using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Scoping;
@@ -289,5 +292,40 @@ public sealed class ConfigurationBackupTests(TrustedPluginHost host) : IClassFix
         var saved = await withToken.ReadAsync<ClusterSummary>();
         Assert.Equal(TokenState.Valid, saved.Token.State);
         Assert.True((await Store.GetAsync(PluginOwners.Provider, first.Id, CancellationToken.None))!.IsComplete);
+    }
+
+    private static readonly Guid Acme = new("a0000000-0000-0000-0000-00000000000a");
+    private static readonly Guid Beta = new("b0000000-0000-0000-0000-00000000000b");
+
+    [Fact]
+    public async Task The_company_link_travels_in_the_archive_and_a_restored_change_of_company_resolves_the_alarms()
+    {
+        await ResetAsync();
+        host.Return(false, CompanyFakes.Company(Acme, "Acme"), CompanyFakes.Company(Beta, "Beta"));
+        var created = await host.CreateAsync(new ClusterInput("backup-company", "https://api.backup-company.example:6443", null, FirstToken, null, Acme));
+        var archive = await ExportAsync();
+        Assert.Contains(Acme.ToString(), Entry(archive, ClustersEntry));
+        Assert.DoesNotContain("token", Entry(archive, ClustersEntry), StringComparison.OrdinalIgnoreCase);
+
+        using (var change = await host.SendAsync(HttpMethod.Put, $"{Api.Clusters}/{created.Id}", PluginTestUsers.ProviderAdmin,
+            new ClusterInput("backup-company", "https://api.backup-company.example:6443", null, null, null, Beta)))
+        {
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        }
+
+        host.Alarms.ClearReceivedCalls();
+        Assert.Equal(HttpStatusCode.NoContent, await ImportAsync(archive));
+
+        var restored = (await ListAsync()).Single(cluster => cluster.Id == created.Id);
+        Assert.Equal((Acme, "Acme"), (restored.CompanyUid, restored.CompanyName));
+        Assert.Equal(TokenState.Valid, restored.Token.State);
+        await host.Alarms.Received(1).ResolveAsync(
+            ClusterAlarmTemplates.ActivationId(created.Id), Arg.Is<string>(text => text.Contains("another company")), Arg.Any<CancellationToken>());
+
+        // An older archive has no company: the cluster comes back unlinked.
+        var old = Replace(archive, ClustersEntry, Regex.Replace(Entry(archive, ClustersEntry), "\\s*,\\s*\"companyUid\"\\s*:\\s*\"[^\"]*\"|\"companyUid\"\\s*:\\s*\"[^\"]*\"\\s*,", string.Empty, RegexOptions.IgnoreCase));
+        Assert.DoesNotContain(Acme.ToString(), Entry(old, ClustersEntry));
+        Assert.Equal(HttpStatusCode.NoContent, await ImportAsync(old));
+        Assert.Null((await ListAsync()).Single(cluster => cluster.Id == created.Id).CompanyUid);
     }
 }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderInShell } from './render';
 
-const api = { getClusters: vi.fn(), create: vi.fn(), update: vi.fn(), testCluster: vi.fn() };
+const api = { getClusters: vi.fn(), getCompanies: vi.fn(), create: vi.fn(), update: vi.fn(), testCluster: vi.fn() };
 
 // A stable t, as react-i18next gives (a new one on every render would rerun every effect that uses it).
 // Built in vi.hoisted: importing ./render from the factory would deadlock, since the UI kit imports react-i18next.
@@ -65,6 +65,7 @@ describe('ClusterDialog', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         api.getClusters.mockResolvedValue([saved]);
+        api.getCompanies.mockResolvedValue({ items: [{ uid: 'co-1', name: 'Acme' }, { uid: 'co-2', name: 'Beta' }], truncated: false });
         api.create.mockResolvedValue({ ...saved, id: 'c2' });
         api.update.mockResolvedValue(saved);
         api.testCluster.mockResolvedValue({ succeeded: true, message: 'Read the Kasten policies.' });
@@ -87,6 +88,7 @@ describe('ClusterDialog', () => {
             endpoint: 'https://api.prod-lyon.example:6443',
             kastenNamespace: 'kasten-io',
             caCertificatePem: '',
+            companyUid: null,
             token: 'eyJhbGciOiJSUzI1NiJ9.e30.c2ln',
         });
         await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -122,6 +124,7 @@ describe('ClusterDialog', () => {
             endpoint: saved.endpoint,
             kastenNamespace: 'kasten-io',
             caCertificatePem: saved.caCertificatePem,
+            companyUid: null,
         });
         expect(body).not.toHaveProperty('token');
         expect(JSON.stringify(body)).not.toContain(defaultMaskPlaceholder);
@@ -258,5 +261,53 @@ describe('ClusterDialog', () => {
         type(view.container, 'name', 'prod-paris-2');
 
         await waitFor(() => expect(view.queryByText('TEST_SUCCEEDED')).not.toBeInTheDocument());
+    });
+
+    it('asks the service for the companies and shows the Company field', async () => {
+        const view = renderInShell(<ClusterDialog onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => input(view.container, 'name'));
+
+        await waitFor(() => expect(api.getCompanies).toHaveBeenCalledTimes(1));
+        expect(screen.getByLabelText(/^FIELD_COMPANY:/)).toBeInTheDocument();
+        expect(view.queryByText('COMPANIES_LOAD_FAILED')).not.toBeInTheDocument();
+    });
+
+    it('keeps the saved company link when the user does not touch it, even when the list does not hold it', async () => {
+        api.getClusters.mockResolvedValue([{ ...saved, companyUid: 'co-gone', companyUnknown: true }]);
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+        await waitFor(() => expect(api.getCompanies).toHaveBeenCalled());
+
+        type(view.container, 'name', 'prod-paris-2');
+        save(view.container);
+
+        await waitFor(() => expect(api.update).toHaveBeenCalled());
+        expect(api.update.mock.calls[0][1]).toMatchObject({ name: 'prod-paris-2', companyUid: 'co-gone' });
+    });
+
+    it('does not send the company with a connection test', async () => {
+        api.getClusters.mockResolvedValue([{ ...saved, companyUid: 'co-1', companyName: 'Acme' }]);
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+
+        test(view.container);
+
+        await waitFor(() => expect(api.testCluster).toHaveBeenCalled());
+        expect(api.testCluster.mock.calls[0][0]).not.toHaveProperty('companyUid');
+    });
+
+    it('still saves when the list of companies cannot be loaded, and says so', async () => {
+        api.getCompanies.mockRejectedValue(new Error('VSPC did not answer'));
+        const view = renderInShell(<ClusterDialog onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => input(view.container, 'name'));
+        await waitFor(() => expect(view.getByText('COMPANIES_LOAD_FAILED')).toBeInTheDocument());
+
+        type(view.container, 'name', 'no-list');
+        type(view.container, 'endpoint', 'https://api.no-list.example:6443');
+        type(view.container, 'token', 'token');
+        save(view.container);
+
+        await waitFor(() => expect(api.create).toHaveBeenCalled());
+        expect(api.create.mock.calls[0][0]).toMatchObject({ name: 'no-list', companyUid: null });
     });
 });

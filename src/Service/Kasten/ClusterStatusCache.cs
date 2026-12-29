@@ -100,9 +100,19 @@ public sealed class ClusterStatusJob(
             async (cluster, token) =>
             {
                 var status = await reader.ReadAsync(cluster, token);
+                // The read can take seconds: an edit that saved meanwhile (a new company, address, Kasten namespace, CA or token, or a
+                // removal) makes it stale. Reload, and use the saved cluster so that the alarm goes to its current
+                // company, never to the one it had when the pass began.
+                var current = await store.GetAsync(PluginOwners.Provider, cluster.Id, token);
+                if (!cluster.IsSameReadTarget(current))
+                {
+                    logger.LogInformation("Dropped the read of the Kasten cluster {ClusterId}: it changed or was removed while it was read", cluster.Id);
+                    return;
+                }
+
                 cache.Set(status);
-                await history.RecordAsync(cluster, status, token);
-                await alarms.ReportAsync(cluster, status, token);
+                await history.RecordAsync(current!, status, token);
+                await alarms.ReportAsync(current!, status, token);
             });
 
         await history.PruneAsync(ct);

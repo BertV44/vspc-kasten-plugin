@@ -13,7 +13,9 @@ namespace VspcKastenPlugin.Controllers;
 /// while the address and the CA stay the same.</param>
 /// <param name="CaCertificatePem">The CA of the API server certificate, in PEM. Empty: the trust store of the
 /// VSPC server decides.</param>
-public sealed record ClusterInput(string? Name, string? Endpoint, string? KastenNamespace, string? Token, string? CaCertificatePem);
+/// <param name="CompanyUid">The VSPC company to link the cluster to; null for no company. A company that VSPC does not
+/// return is refused, except the one the cluster is already linked to.</param>
+public sealed record ClusterInput(string? Name, string? Endpoint, string? KastenNamespace, string? Token, string? CaCertificatePem, Guid? CompanyUid = null);
 
 /// <summary>The body of the connection test: the fields of the dialog, and the saved cluster being edited, if any.</summary>
 /// <param name="Id">The saved cluster being edited. With an empty <c>Token</c>, its saved token is used, but only
@@ -37,6 +39,7 @@ public sealed class ClustersController(
     ClusterStatusCache cache,
     IClusterOverviews overviews,
     ClusterAlarms alarms,
+    CompanyDirectory companies,
     ReadHistoryStore history,
     KastenClusterTester tester,
     IVspcAuditLog audit,
@@ -53,7 +56,8 @@ public sealed class ClustersController(
     public async Task<IReadOnlyList<ClusterSummary>> List(CancellationToken cancellationToken)
     {
         var clusters = await store.ListAsync(OwnerUid, cancellationToken);
-        return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(Summarize)];
+        var list = await CompaniesOfAsync(clusters, cancellationToken);
+        return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(cluster => Summarize(cluster, list))];
     }
 
     /// <summary>Every cluster with its health from the last read. Reads no cluster.</summary>
@@ -66,7 +70,7 @@ public sealed class ClustersController(
     public async Task<ActionResult<ClusterDetail>> Status(Guid id, CancellationToken cancellationToken)
     {
         var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
-        return cluster is null ? NotFoundError() : Detail(cluster, cache.Get(id));
+        return cluster is null ? NotFoundError() : Detail(cluster, cache.Get(id), await CompaniesOfAsync([cluster], cancellationToken));
     }
 
     /// <summary>The daily trend of a cluster from the recorded reads: <c>days</c> is 7 or 30. Reads no cluster.</summary>
@@ -106,10 +110,23 @@ public sealed class ClustersController(
         }
 
         var status = await reader.ReadAsync(cluster, cancellationToken);
+        // An edit saved while the cluster was read makes the read stale (as in ClusterStatusJob): reload, and use the
+        // saved cluster, so that the alarm goes to its current company.
+        var current = await store.GetAsync(OwnerUid, id, cancellationToken);
+        if (current is null)
+        {
+            return NotFoundError();
+        }
+
+        if (!cluster.IsSameReadTarget(current))
+        {
+            return Detail(current, null, await CompaniesOfAsync([current], cancellationToken));
+        }
+
         cache.Set(status);
-        await history.RecordAsync(cluster, status, cancellationToken);
-        await alarms.ReportAsync(cluster, status, cancellationToken);
-        return Detail(cluster, status);
+        await history.RecordAsync(current, status, cancellationToken);
+        await alarms.ReportAsync(current, status, cancellationToken);
+        return Detail(current, status, await CompaniesOfAsync([current], cancellationToken));
     }
 
     [HttpPost]
@@ -133,9 +150,15 @@ public sealed class ClustersController(
             return ApiErrors.BadRequest(problem);
         }
 
+        var (list, refused) = await CheckCompanyAsync(input.CompanyUid, null, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         await store.SaveAsync(OwnerUid, cluster, cancellationToken);
         await RecordAsync("cluster.created", "Added", cluster, cancellationToken);
-        return Summarize(cluster);
+        return Summarize(cluster, list);
     }
 
     [HttpPut("{id:guid}")]
@@ -152,6 +175,7 @@ public sealed class ClustersController(
         var endpoint = cluster.Endpoint;
         var ca = cluster.CaCertificatePem;
         var hadToken = !string.IsNullOrWhiteSpace(cluster.Token);
+        var previousCompany = cluster.CompanyUid;
         if (Apply(cluster, input, others) is { } problem)
         {
             return ApiErrors.BadRequest(problem);
@@ -168,10 +192,22 @@ public sealed class ClustersController(
             return ApiErrors.BadRequest(Resources.TokenAgain);
         }
 
+        var (list, refused) = await CheckCompanyAsync(input.CompanyUid, previousCompany, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         await store.SaveAsync(OwnerUid, cluster, cancellationToken);
         cache.Remove(id);
-        await RecordAsync("cluster.updated", "Changed", cluster, cancellationToken);
-        return Summarize(cluster);
+        if (previousCompany != cluster.CompanyUid)
+        {
+            // The alarms raised for the old company are resolved; the next read raises them again for the new one.
+            await alarms.ResolveForCompanyChangeAsync(id, cluster.Name, cancellationToken);
+        }
+
+        await RecordAsync("cluster.updated", "Changed", cluster, cancellationToken, previousCompany);
+        return Summarize(cluster, list);
     }
 
     /// <summary>
@@ -252,20 +288,63 @@ public sealed class ClustersController(
             ? new ClusterHealth(HealthState.Unknown, [])
             : ClusterHealthRules.Evaluate(status, token, options.Value, now);
 
-    private ClusterDetail Detail(KastenCluster cluster, ClusterStatus? status)
+    private ClusterDetail Detail(KastenCluster cluster, ClusterStatus? status, CompanyList? list)
     {
-        var summary = Summarize(cluster);
+        var summary = Summarize(cluster, list);
         return new ClusterDetail(summary, HealthOf(status, summary.Token, time.GetUtcNow()), status);
     }
 
-    private ClusterSummary Summarize(KastenCluster cluster) => new(
-        cluster.Id,
-        cluster.Name ?? string.Empty,
-        cluster.Endpoint ?? string.Empty,
-        cluster.KastenNamespace,
-        !string.IsNullOrWhiteSpace(cluster.CaCertificatePem),
-        cluster.CaCertificatePem,
-        TokenExpiry.Describe(cluster, options.Value, time.GetUtcNow()));
+    private ClusterSummary Summarize(KastenCluster cluster, CompanyList? list)
+    {
+        var (companyName, companyUnknown) = CompanyDirectory.Describe(cluster.CompanyUid, list);
+        return new(
+            cluster.Id,
+            cluster.Name ?? string.Empty,
+            cluster.Endpoint ?? string.Empty,
+            cluster.KastenNamespace,
+            !string.IsNullOrWhiteSpace(cluster.CaCertificatePem),
+            cluster.CaCertificatePem,
+            TokenExpiry.Describe(cluster, options.Value, time.GetUtcNow()),
+            cluster.CompanyUid,
+            companyName,
+            companyUnknown);
+    }
+
+    /// <summary>The company list, read only when a cluster is linked to a company. Null when none is, or VSPC did not answer.</summary>
+    private Task<CompanyList?> CompaniesOfAsync(IEnumerable<KastenCluster> clusters, CancellationToken cancellationToken) =>
+        clusters.Any(cluster => cluster.CompanyUid is not null) ? companies.ListAsync(cancellationToken) : Task.FromResult<CompanyList?>(null);
+
+    /// <summary>
+    /// Checks the company of the body: VSPC must return it, and the caller must be allowed to see it. The company a
+    /// cluster is already linked to passes even when VSPC no longer returns it, so that the other fields can still be edited.
+    /// </summary>
+    private async Task<(CompanyList? List, ObjectResult? Refused)> CheckCompanyAsync(Guid? uid, Guid? current, CancellationToken cancellationToken)
+    {
+        if (uid is null)
+        {
+            return (null, null);
+        }
+
+        if (uid == Guid.Empty)
+        {
+            return (null, ApiErrors.BadRequest(Resources.CompanyUnknown));
+        }
+
+        var list = await companies.ListContainingAsync(uid.Value, cancellationToken);
+        if (uid == current)
+        {
+            return (list, null);
+        }
+
+        if (list is null)
+        {
+            return (null, ApiErrors.BadGateway(Resources.CompaniesUnavailable));
+        }
+
+        return list.Find(uid.Value) is not null && owner.Require().CanSee(uid.Value)
+            ? (list, null)
+            : (list, ApiErrors.BadRequest(Resources.CompanyUnknown));
+    }
 
     /// <summary>Copies the input onto the cluster; returns the problem for the operator, or null.</summary>
     private string? Apply(KastenCluster cluster, ClusterInput input, IReadOnlyCollection<KastenCluster> others)
@@ -334,11 +413,24 @@ public sealed class ClustersController(
         cluster.Endpoint = endpoint.GetLeftPart(UriPartial.Authority);
         cluster.KastenNamespace = kastenNamespace;
         cluster.CaCertificatePem = ca;
+        cluster.CompanyUid = input.CompanyUid;
         return null;
     }
 
-    private Task RecordAsync(string code, string verb, KastenCluster cluster, CancellationToken cancellationToken) =>
-        audit.RecordAsync(
-            new VspcAuditEvent(code, $"{verb} the Kasten cluster {cluster.Name}.").Subject("KastenCluster", cluster.Name ?? string.Empty, id: cluster.Id.ToString()),
-            cancellationToken);
+    /// <summary>
+    /// Filed under the company of the cluster, so that its administrators see the record; a cluster with no company is
+    /// filed under the provider. A cluster just unlinked is filed under the company it left, once.
+    /// </summary>
+    private Task RecordAsync(string code, string verb, KastenCluster cluster, CancellationToken cancellationToken, Guid? previousCompany = null)
+    {
+        var record = new VspcAuditEvent(code, $"{verb} the Kasten cluster {cluster.Name}.")
+            .Subject("KastenCluster", cluster.Name ?? string.Empty, id: cluster.Id.ToString());
+        record.OrganizationUid = cluster.CompanyUid ?? previousCompany;
+        if (previousCompany != cluster.CompanyUid)
+        {
+            record = record.Changed("Company", previousCompany?.ToString(), cluster.CompanyUid?.ToString());
+        }
+
+        return audit.RecordAsync(record, cancellationToken);
+    }
 }

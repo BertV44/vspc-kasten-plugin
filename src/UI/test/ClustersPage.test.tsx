@@ -84,4 +84,15 @@ describe('ClustersPage', () => {
         const recorded = renderInShell(cell({ ...row, fromHistory: true }));
         expect(recorded.getByText('FROM_HISTORY')).toBeInTheDocument();
     });
+
+    it('has a Company column, hidden by default, that shows the name, the uid marked unknown, or nothing', () => {
+        const company = columns(translation.t as never).find(column => column.id === 'company')!;
+        expect(company.hidden).toBe(true);
+
+        const cell = company.cell as (row: unknown) => React.ReactNode;
+        expect(cell({ companyUid: 'co-1', companyName: 'Acme' })).toBe('Acme');
+        expect(cell({ companyUid: 'co-2', companyUnknown: true })).toBe('COMPANY_UNKNOWN');
+        expect(cell({ companyUid: 'co-3' })).toBe('co-3');
+        expect(cell({})).toBe('');
+    });
 });

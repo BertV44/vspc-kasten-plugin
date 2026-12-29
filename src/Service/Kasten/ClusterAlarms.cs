@@ -101,7 +101,8 @@ public sealed class ClusterAlarms(
                 return;
             }
 
-            await reporter.ActivateAsync(
+            await ActivateAsync(
+                cluster,
                 activationId: activationId,
                 templateId: ClusterAlarmTemplates.ClusterHealthTemplateId,
                 name: health.State is HealthState.Critical
@@ -113,8 +114,6 @@ public sealed class ClusterAlarms(
                 objectId: cluster.Id.ToString(),
                 objectName: cluster.Name ?? cluster.Id.ToString(),
                 objectType: ClusterAlarmTemplates.ObjectType,
-                // The clusters belong to the provider: no organization.
-                organizationUid: null,
                 ct: ct);
             cache.SetAlarmed(cluster.Id, true);
         }
@@ -159,7 +158,8 @@ public sealed class ClusterAlarms(
             var activationId = ClusterAlarmTemplates.PolicyActivationId(cluster.Id, policy.Name);
             try
             {
-                await reporter.ActivateAsync(
+                await ActivateAsync(
+                    cluster,
                     activationId: activationId,
                     templateId: ClusterAlarmTemplates.PolicyFailedTemplateId,
                     name: ResourcesTemplates.PolicyAlarmName.Format(cluster: clusterName, policy: policy.Name),
@@ -171,7 +171,6 @@ public sealed class ClusterAlarms(
                     objectId: activationId,
                     objectName: $"{clusterName}/{policy.Name}",
                     objectType: ClusterAlarmTemplates.PolicyObjectType,
-                    organizationUid: null,
                     ct: ct);
                 current[activationId] = policy.Name;
             }
@@ -190,6 +189,29 @@ public sealed class ClusterAlarms(
         }
 
         cache.SetPolicyAlarms(cluster.Id, current);
+    }
+
+    /// <summary>
+    /// Raises an alarm for the company the cluster is linked to, or for no organization (the provider) when it is not
+    /// linked. A cluster alarm and its policy alarms always go to the same organization. VSPC documents that an alarm
+    /// with an organization it does not know is scoped to no company; when the call itself is refused with a company,
+    /// the alarm is raised once more without one, so that the provider still sees it, and the refusal is logged.
+    /// </summary>
+    private async Task ActivateAsync(
+        KastenCluster cluster, string activationId, string templateId, string name, PluginAlarmSeverity severity,
+        string description, string objectId, string objectName, string objectType, CancellationToken ct)
+    {
+        try
+        {
+            await reporter.ActivateAsync(activationId, templateId, name, severity, description, objectId, objectName, objectType, cluster.CompanyUid?.ToString(), null, ct);
+        }
+        catch (Exception error) when (cluster.CompanyUid is not null && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                error, "VSPC refused the alarm {ActivationId} for the company {CompanyUid}; raising it without an organization",
+                activationId, cluster.CompanyUid);
+            await reporter.ActivateAsync(activationId, templateId, name, severity, description, objectId, objectName, objectType, null, null, ct);
+        }
     }
 
     /// <summary>Resolves the given alarms and forgets those VSPC took the resolution of; a failed call is kept for the next read.</summary>
@@ -233,23 +255,34 @@ public sealed class ClusterAlarms(
     }
 
     /// <summary>Resolves the alarms of a cluster that leaves the plugin: the cluster alarm and every policy alarm raised.</summary>
-    public async Task ResolveRemovedAsync(Guid clusterId, string? name, CancellationToken ct)
+    public Task ResolveRemovedAsync(Guid clusterId, string? name, CancellationToken ct) =>
+        ResolveAllOfClusterAsync(clusterId, name, cluster => ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: cluster), ct);
+
+    /// <summary>
+    /// Resolves the alarms of a cluster that was linked to another company (or unlinked). The SDK docs do not say that
+    /// an activation can move to another organization, so the raised alarms are resolved here and the next read raises
+    /// them again, with the new organization, under the same activation ids.
+    /// </summary>
+    public Task ResolveForCompanyChangeAsync(Guid clusterId, string? name, CancellationToken ct) =>
+        ResolveAllOfClusterAsync(clusterId, name, cluster => ResourcesTemplates.AlarmResolvedCompanyChanged.Format(cluster: cluster), ct);
+
+    private async Task ResolveAllOfClusterAsync(Guid clusterId, string? name, Func<string, string> message, CancellationToken ct)
     {
         var clusterName = name ?? clusterId.ToString();
         try
         {
-            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: clusterName), ct);
+            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), message(clusterName), ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(error, "Could not resolve the alarm of the removed Kasten cluster {ClusterId}", clusterId);
+            logger.LogWarning(error, "Could not resolve the alarm of the Kasten cluster {ClusterId}", clusterId);
         }
 
         await _policyAlarmsLock.WaitAsync(ct);
         try
         {
             var known = cache.GetPolicyAlarms(clusterId);
-            await ResolvePolicyAlarmsAsync(clusterId, known, known.Keys, ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: clusterName), ct);
+            await ResolvePolicyAlarmsAsync(clusterId, known, known.Keys, message(clusterName), ct);
         }
         finally
         {

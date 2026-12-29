@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { ACTION_VIEW, CONTROL_WIDTH, Dialog, DIALOG_SIZE, FormLayout, NOTEBAR_STATUS, STACK_DIRECTION, STACK_GAP, StackView } from '@veeam/components';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ACTION_VIEW, CONTROL_WIDTH, createSearchableControl, Dialog, DIALOG_SIZE, FormLayout, NOTEBAR_STATUS, STACK_DIRECTION, STACK_GAP, StackView } from '@veeam/components';
 import {
+    ComboboxSh,
     defaultMaskPlaceholder,
     FormOld,
     FormValidator,
@@ -15,9 +16,9 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage, useKastenApi } from '../api';
-import type { ClusterInput, ClusterSummary, ClusterTestResult } from '../api';
+import type { ClusterInput, ClusterSummary, ClusterTestResult, CompanyList } from '../api';
 import type { PluginLang } from '../configs/lang';
-import { endpointPattern, looksLikePem, namespacePattern, tokenScopeChanged } from './cluster-form';
+import { companyChoices, endpointPattern, looksLikePem, namespacePattern, tokenScopeChanged } from './cluster-form';
 import { readErrorText } from './status';
 
 interface ClusterForm {
@@ -26,8 +27,8 @@ interface ClusterForm {
     kastenNamespace: string;
     token: string; // defaultMaskPlaceholder: a token is saved and stays as it is
     caCertificatePem: string;
+    companyUid: string; // empty: no company
 }
-
 
 export interface ClusterDialogProps {
     /** Absent: add a cluster. */
@@ -47,10 +48,12 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string>();
     const [testResult, setTestResult] = useState<ClusterTestResult>();
+    const [companies, setCompanies] = useState<CompanyList>();
+    const [companiesFailed, setCompaniesFailed] = useState(false);
 
     useEffect(() => {
         if (!clusterId) {
-            setValue({ name: '', endpoint: '', kastenNamespace: 'kasten-io', token: '', caCertificatePem: '' });
+            setValue({ name: '', endpoint: '', kastenNamespace: 'kasten-io', token: '', caCertificatePem: '', companyUid: '' });
             return;
         }
         setLoading(true);
@@ -69,11 +72,28 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                     // No saved token (restored from a configuration backup): nothing to keep, so the field is empty and required.
                     token: cluster.token.state === 'Missing' ? '' : defaultMaskPlaceholder,
                     caCertificatePem: cluster.caCertificatePem ?? '',
+                    companyUid: cluster.companyUid ?? '',
                 });
             })
             .catch(reason => setError(errorMessage(reason, t($ => $.LOAD_FAILED))))
             .finally(() => setLoading(false));
     }, [api, clusterId, t]);
+
+    // The service reads the companies from VSPC; a failure leaves the list empty and the saved link as it is.
+    useEffect(() => {
+        let current = true;
+        api.getCompanies()
+            .then(list => current && setCompanies(list))
+            .catch(() => current && setCompaniesFailed(true));
+        return () => {
+            current = false;
+        };
+    }, [api]);
+
+    const choices = useMemo(
+        () => companyChoices(companies?.items ?? [], saved?.companyUid ? { uid: saved.companyUid, name: saved.companyName } : undefined, t($ => $.NO_COMPANY), uid => t($ => $.COMPANY_UNKNOWN, { uid })),
+        [companies, saved, t],
+    );
 
     const validate = (data: ClusterForm) => {
         const validator = new FormValidator(data, lang);
@@ -114,6 +134,7 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
             endpoint: form.endpoint.trim(),
             kastenNamespace: form.kastenNamespace.trim(),
             caCertificatePem: form.caCertificatePem.trim(),
+            companyUid: form.companyUid || null,
             ...(form.token && form.token !== defaultMaskPlaceholder && { token: form.token.trim() }),
         };
     };
@@ -128,7 +149,9 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
         setError(undefined);
         setTestResult(undefined);
         try {
-            setTestResult(await api.testCluster({ ...input, ...(clusterId && { id: clusterId }) }));
+            // The test reads the cluster only: the company is not part of it.
+            const { companyUid: _company, ...fields } = input;
+            setTestResult(await api.testCluster({ ...fields, ...(clusterId && { id: clusterId }) }));
         } catch (reason) {
             setError(errorMessage(reason, t($ => $.TEST_NOT_DONE)));
         } finally {
@@ -179,6 +202,8 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                         {t($ => $.TEST_FAILED)} {testResult.error ? readErrorText(t, testResult.error) : testResult.message}
                     </NoteBarSh>
                 )}
+                {companiesFailed && <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.COMPANIES_LOAD_FAILED)}</NoteBarSh>}
+                {companies?.truncated && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.COMPANIES_TRUNCATED, { count: companies.items.length })}</NoteBarSh>}
                 {saved?.token.state === 'Missing' && <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.TOKEN_MISSING_HINT)}</NoteBarSh>}
                 <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.READ_ONLY_TOKEN_HINT)}</NoteBarSh>
                 {value && (
@@ -207,6 +232,17 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                                 label={t($ => $.FIELD_TOKEN)}
                                 autocomplete='new-password'
                                 hasValueMask={clusterId && saved?.token.state !== 'Missing' ? defaultMaskPlaceholder : null}
+                                width={CONTROL_WIDTH.full}
+                            />
+                            <ComboboxSh
+                                name='companyUid'
+                                label={t($ => $.FIELD_COMPANY)}
+                                data={choices}
+                                valueGetter={choice => choice.uid}
+                                textGetter={choice => choice.name}
+                                controlRenderer={createSearchableControl()}
+                                isLoading={!companies && !companiesFailed}
+                                helpText={t($ => $.COMPANY_HELP)}
                                 width={CONTROL_WIDTH.full}
                             />
                             <Textarea

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { errorMessage } from '../src/errors';
-import { endpointPattern, looksLikePem, namespacePattern, tokenScopeChanged } from '../src/views/cluster-form';
+import { companyChoices, companyLabel, endpointPattern, looksLikePem, namespacePattern, tokenScopeChanged } from '../src/views/cluster-form';
 
 describe('errorMessage', () => {
     test('reads the VSPC error body of the service', () => {
@@ -48,5 +48,30 @@ describe('cluster form checks', () => {
         expect(tokenScopeChanged(saved, { endpoint: 'https://other:6443', caCertificatePem: 'CA' })).toBe(true);
         expect(tokenScopeChanged(saved, { endpoint: 'https://api.lab:6443', caCertificatePem: 'OTHER' })).toBe(true);
         expect(tokenScopeChanged({ endpoint: 'https://api.lab:6443' }, { endpoint: 'https://api.lab:6443', caCertificatePem: '' })).toBe(false);
+    });
+});
+
+describe('company choices', () => {
+    const companies = [{ uid: 'a', name: 'Acme' }, { uid: 'b', name: 'Beta' }];
+    const unknown = (uid: string) => `unknown ${uid}`;
+
+    test('no company comes first, then the companies', () => {
+        expect(companyChoices(companies, undefined, 'none', unknown)).toEqual([{ uid: '', name: 'none' }, ...companies]);
+    });
+
+    test('a linked company that is in the list is not added twice', () => {
+        expect(companyChoices(companies, { uid: 'a', name: 'Acme' }, 'none', unknown)).toHaveLength(3);
+    });
+
+    test('a linked company that is not in the list stays selectable, with its name or marked unknown', () => {
+        expect(companyChoices(companies, { uid: 'z', name: 'Zed' }, 'none', unknown)[1]).toEqual({ uid: 'z', name: 'Zed' });
+        expect(companyChoices(companies, { uid: 'z' }, 'none', unknown)[1]).toEqual({ uid: 'z', name: 'unknown z' });
+    });
+
+    test('the label of a cluster', () => {
+        expect(companyLabel({}, unknown)).toBe('');
+        expect(companyLabel({ companyUid: 'a', companyName: 'Acme' }, unknown)).toBe('Acme');
+        expect(companyLabel({ companyUid: 'z', companyUnknown: true }, unknown)).toBe('unknown z');
+        expect(companyLabel({ companyUid: 'z' }, unknown)).toBe('z');
     });
 });

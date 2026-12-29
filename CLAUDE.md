@@ -52,6 +52,14 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 - README names the author: Bertrand Castagnet (BertV44). `mockup/` holds a static mockup and its PNG
   captures, with illustrative data; it is not the UI and must say so.
 - TLS to clusters: CA saved per cluster (no SDK thumbprint pin), redirects off, GET-only guard.
+- Company link: a cluster may be linked to one VSPC company (`companyUid`). It sets the organization of the cluster
+  and policy alarms and of the audit events, and is the company billing reports for. It never changes who sees
+  the plugin pages (Portal Administrator and Portal Operator only). The company list comes from the service
+  (`IVspcCompanies`, plugin API key), never from the browser.
+- Billing: off by default (`BillingEnabled`). One charge, "Kasten protected namespaces" (Units, Average), reported
+  daily (01:30 UTC) per company on its default location: application namespaces with a restore point that is not
+  stale, from clusters linked to a company. A company with any cluster lacking a complete recent read is skipped.
+  Turning it off stops the reports and keeps the charge registered. Prices are set in VSPC subscription plans.
 - Plugin ID `cd6578cd-c57d-4e27-a492-5acdd8d763bf` (same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF`,
   never change), package ID `VspcKastenPlugin`, plugin name `Kasten K10`, port 33927.
 
