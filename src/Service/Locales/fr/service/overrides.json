@@ -44,5 +44,20 @@
   "VspcKastenPlugin.Private.Resources:TestFailedUnreachable": "Le cluster est inaccessible depuis le serveur VSPC. Vérifiez l'adresse et le réseau.",
   "VspcKastenPlugin.Private.Resources:TestFailedTimeout": "Le cluster n'a pas répondu à temps.",
   "VspcKastenPlugin.Private.Resources:TestFailedUnexpected": "Le cluster a répondu de manière inattendue.",
-  "VspcKastenPlugin.Private.Resources:TestFailedNoToken": "Aucun token n'est enregistré pour ce cluster : saisissez-le avant de tester."
+  "VspcKastenPlugin.Private.Resources:TestFailedNoToken": "Aucun token n'est enregistré pour ce cluster : saisissez-le avant de tester.",
+  "VspcKastenPlugin.Private.Resources:SummaryEmailSubject": "Clusters Kasten K10 : {critical} Critique, {warning} Avertissement, {unknown} Inconnu, {healthy} Sain",
+  "VspcKastenPlugin.Private.Resources:SummaryEmailTitle": "Résumé des clusters Kasten K10",
+  "VspcKastenPlugin.Private.Resources:SummaryEmailIntro": "L'état des clusters Kasten K10 à la dernière lecture du plugin. Plugin communautaire, non supporté par Veeam.",
+  "VspcKastenPlugin.Private.Resources:EmailHealthHealthy": "Sain",
+  "VspcKastenPlugin.Private.Resources:EmailHealthWarning": "Avertissement",
+  "VspcKastenPlugin.Private.Resources:EmailHealthCritical": "Critique",
+  "VspcKastenPlugin.Private.Resources:EmailHealthUnknown": "Inconnu",
+  "VspcKastenPlugin.Private.Resources:EmailColumnCluster": "Cluster",
+  "VspcKastenPlugin.Private.Resources:EmailColumnHealth": "État",
+  "VspcKastenPlugin.Private.Resources:EmailColumnReasons": "Raisons",
+  "VspcKastenPlugin.Private.Resources:EmailColumnTokenExpiry": "Expiration du token",
+  "VspcKastenPlugin.Private.Resources:EmailTableCaption": "{shown} clusters affichés sur {total}",
+  "VspcKastenPlugin.Private.Resources:EmailTokenMissing": "Aucun token enregistré",
+  "VspcKastenPlugin.Private.Resources:EmailNotRead": "Pas encore lu",
+  "VspcKastenPlugin.Private.Resources:IssueTokenMissing": "Le cluster {cluster} n'a pas de token. Modifiez le cluster et saisissez-en un."
 }

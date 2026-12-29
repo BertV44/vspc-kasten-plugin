@@ -38,7 +38,8 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 - Kasten target: 9.0 (lab oc01: OpenShift 4.22, Kasten 9.0.13). Data sources and what is tested:
   `docs/data-sources.md`.
 - Clusters are SDK connections (token `[PluginSecret]`), not settings. SDK connection routes are not
-  mapped. Cluster changes: Portal Administrator only. Clusters are excluded from configuration backup.
+  mapped. Cluster changes: Portal Administrator only. The configuration backup holds the clusters
+  without their tokens (`ClusterConfigurationPart`); the SDK connections part is not registered.
 - Clusters are read by an SDK job into an in-memory cache; pages and the plugin card read the cache.
   Health rules: `docs/health-rules.md`. The plugin card reports plugin problems only, not backup state.
 - One VSPC alarm per cluster (`kasten.cluster-health`), raised with its health and resolved when

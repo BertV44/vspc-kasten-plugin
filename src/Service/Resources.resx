@@ -150,4 +150,49 @@
   <data name="TestFailedUnexpected" xml:space="preserve">
     <value>The cluster answered in an unexpected way.</value>
   </data>
+  <data name="SummaryEmailSubject" xml:space="preserve">
+    <value>Kasten K10 clusters: {critical} Critical, {warning} Warning, {unknown} Unknown, {healthy} Healthy</value>
+  </data>
+  <data name="SummaryEmailTitle" xml:space="preserve">
+    <value>Kasten K10 cluster summary</value>
+  </data>
+  <data name="SummaryEmailIntro" xml:space="preserve">
+    <value>The state of the Kasten K10 clusters at the last read by the plugin. Community plugin, not supported by Veeam.</value>
+  </data>
+  <data name="EmailHealthHealthy" xml:space="preserve">
+    <value>Healthy</value>
+  </data>
+  <data name="EmailHealthWarning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="EmailHealthCritical" xml:space="preserve">
+    <value>Critical</value>
+  </data>
+  <data name="EmailHealthUnknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="EmailColumnCluster" xml:space="preserve">
+    <value>Cluster</value>
+  </data>
+  <data name="EmailColumnHealth" xml:space="preserve">
+    <value>Health</value>
+  </data>
+  <data name="EmailColumnReasons" xml:space="preserve">
+    <value>Reasons</value>
+  </data>
+  <data name="EmailColumnTokenExpiry" xml:space="preserve">
+    <value>Token expiry</value>
+  </data>
+  <data name="EmailTableCaption" xml:space="preserve">
+    <value>{shown} of {total} clusters shown</value>
+  </data>
+  <data name="EmailTokenMissing" xml:space="preserve">
+    <value>No token saved</value>
+  </data>
+  <data name="EmailNotRead" xml:space="preserve">
+    <value>Not read yet</value>
+  </data>
+  <data name="IssueTokenMissing" xml:space="preserve">
+    <value>The cluster {cluster} has no token. Edit the cluster and enter one.</value>
+  </data>
 </root>

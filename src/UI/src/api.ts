@@ -190,6 +190,19 @@ export interface ClusterTestResult {
     error?: ReadError | null;
 }
 
+/** The plugin settings (src/Service/Controllers/SettingsController.cs). */
+export interface PluginSettings {
+    summaryEmailEnabled: boolean;
+    summaryEmailOnlyWithProblems: boolean;
+    perPolicyAlarmsEnabled: boolean;
+    billingEnabled: boolean;
+    /** The optional features this version of the service offers. A setting is shown only while its feature is true. */
+    features: { perPolicyAlarms: boolean; billing: boolean };
+}
+
+/** A setting left out keeps its value. */
+export type PluginSettingsInput = Partial<Omit<PluginSettings, 'features'>>;
+
 // The plugin's own API goes through the portal transport, which owns the token. A plugin call adds the
 // plugin mount itself and turns the portal prefixes off. The pages show failures themselves, so the
 // portal error dialog stays off unless a caller has no place of its own for the message.
@@ -237,6 +250,14 @@ export class KastenApi {
     /** Reads the policies of the cluster of the dialog now. Saves nothing. */
     testCluster(input: ClusterTestInput): Promise<ClusterTestResult> {
         return this.transport.post<ClusterTestInput, ClusterTestResult>(at('/clusters/test'), input as ClusterTestInput & BaseRequestData, options(false));
+    }
+
+    getSettings(): Promise<PluginSettings> {
+        return this.transport.get<unknown, PluginSettings>(at('/settings'), undefined, options(false));
+    }
+
+    saveSettings(input: PluginSettingsInput): Promise<PluginSettings> {
+        return this.transport.put<PluginSettingsInput, PluginSettings>(at('/settings'), input as PluginSettingsInput & BaseRequestData, options(false));
     }
 
     remove(id: string): Promise<unknown> {

@@ -35,6 +35,7 @@ public sealed class ClustersController(
     IPluginOwnerScopeAccessor owner,
     ClusterStatusReader reader,
     ClusterStatusCache cache,
+    IClusterOverviews overviews,
     ClusterAlarms alarms,
     ReadHistoryStore history,
     KastenClusterTester tester,
@@ -57,51 +58,8 @@ public sealed class ClustersController(
 
     /// <summary>Every cluster with its health from the last read. Reads no cluster.</summary>
     [HttpGet("~/api/v1/kasten/overview")]
-    public async Task<IReadOnlyList<ClusterOverview>> Overview(CancellationToken cancellationToken)
-    {
-        var now = time.GetUtcNow();
-        var clusters = await store.ListAsync(OwnerUid, cancellationToken);
-
-        // After a restart the cache is empty until the first read: the last recorded read stands in for it.
-        // It is shown as such (FromHistory) and feeds no alarm and no card.
-        var unread = clusters.Where(cluster => cache.Get(cluster.Id) is null).Select(cluster => cluster.Id).ToList();
-        var recorded = unread.Count == 0 ? new Dictionary<Guid, ReadRecord>() : await history.LatestAsync(unread, cancellationToken);
-        return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(cluster =>
-        {
-            var status = cache.Get(cluster.Id);
-            var token = TokenExpiry.Describe(cluster, options.Value, now);
-            if (status is null && recorded.TryGetValue(cluster.Id, out var read))
-            {
-                return new ClusterOverview(
-                    cluster.Id,
-                    cluster.Name ?? string.Empty,
-                    cluster.Endpoint ?? string.Empty,
-                    token,
-                    new ClusterHealth(read.Health, read.Reasons),
-                    read.ReadAt,
-                    read.K10Version,
-                    read.PolicyCount,
-                    read.PausedPolicyCount,
-                    read.FailedTotal ?? 0,
-                    read.CompletedTotal ?? 0,
-                    FromHistory: true);
-            }
-
-            var actions = status?.Actions.Where(summary => summary.ByState is not null).ToList();
-            return new ClusterOverview(
-                cluster.Id,
-                cluster.Name ?? string.Empty,
-                cluster.Endpoint ?? string.Empty,
-                token,
-                HealthOf(status, token, now),
-                status?.CheckedAt,
-                status?.Report.Latest?.K10Version,
-                status?.Policies.Items?.Count,
-                status?.Policies.Items?.Count(policy => policy.Paused),
-                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Failed")),
-                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Complete")));
-        })];
-    }
+    public Task<IReadOnlyList<ClusterOverview>> Overview(CancellationToken cancellationToken) =>
+        overviews.ListAsync(OwnerUid, cancellationToken);
 
     /// <summary>The last read of a cluster. Reads no cluster.</summary>
     [HttpGet("{id:guid}/status")]
@@ -139,6 +97,12 @@ public sealed class ClustersController(
         if (cluster is null)
         {
             return NotFoundError();
+        }
+
+        // No token (restored from a configuration backup): there is nothing to read, and no alarm to raise for it.
+        if (!cluster.IsComplete)
+        {
+            return ApiErrors.BadRequest(Resources.EnterToken);
         }
 
         var status = await reader.ReadAsync(cluster, cancellationToken);
@@ -187,9 +151,16 @@ public sealed class ClustersController(
         var others = (await store.ListAsync(OwnerUid, cancellationToken)).Where(other => other.Id != id).ToList();
         var endpoint = cluster.Endpoint;
         var ca = cluster.CaCertificatePem;
+        var hadToken = !string.IsNullOrWhiteSpace(cluster.Token);
         if (Apply(cluster, input, others) is { } problem)
         {
             return ApiErrors.BadRequest(problem);
+        }
+
+        // A cluster restored from a configuration backup has no token: it needs one before it can be read.
+        if (string.IsNullOrWhiteSpace(input.Token) && !hadToken)
+        {
+            return ApiErrors.BadRequest(Resources.EnterToken);
         }
 
         if (string.IsNullOrWhiteSpace(input.Token) && Moved(cluster, endpoint, ca))
@@ -231,6 +202,11 @@ public sealed class ClustersController(
         if (string.IsNullOrWhiteSpace(input.Token))
         {
             if (current is null)
+            {
+                return ApiErrors.BadRequest(Resources.EnterToken);
+            }
+
+            if (string.IsNullOrWhiteSpace(current.Token))
             {
                 return ApiErrors.BadRequest(Resources.EnterToken);
             }

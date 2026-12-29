@@ -83,8 +83,10 @@ KASTEN_LIVE_ENDPOINT=https://api.cluster.example:6443 KASTEN_LIVE_TOKEN_FILE=vsp
 ```
 
 The first build writes `src/Service/plugin.manifest.xml` from the properties of `Service.csproj`. Git
-ignores it. After a change of `PluginId`, `PluginProductName` or `PluginHttpPort`, delete it and build
-again.
+ignores it, and a later build does not write it again. After a change of a manifest property of
+`Service.csproj` (for example `PluginId`, `PluginProductName`, `PluginHttpPort` or
+`PluginSupportsConfigurationBackup`), delete it and build again. `packaging/build.mjs` deletes it before
+every package build.
 
 ## Build the package
 

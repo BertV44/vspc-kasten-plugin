@@ -5,6 +5,31 @@ when it is higher than the installed one.
 
 ## 0.5.0 (unreleased)
 
+- Settings page and API: `GET /api/v1/kasten/settings` (Administrator, Operator) and
+  `PUT /api/v1/kasten/settings` (Portal Administrator, audited with the fields that moved). The
+  settings are an SDK settings object, in the configuration backup. A second menu entry, Settings,
+  shows them; a Portal Operator reads them. The service reports which optional features it offers
+  (`features`); per-policy alarms and billing are false in this version, so their toggles are not shown
+  and their settings are only stored.
+- Summary on the portal Home menu: an internal page (`kastenSummary`, entry in
+  `layout-config/page-config.json`, Portal Administrator and Portal Operator) shows the number of
+  clusters per health state as a donut with its legend, refreshed every minute, and a link that opens
+  the plugin window. Not verified on a VSPC server.
+- Summary e-mail, off by default (setting `SummaryEmailEnabled`): a daily job (`SummaryEmailJob`,
+  `0 7 * * *` UTC, `VspcPlugin:Jobs:SummaryEmailJob:Cron` to change it) sends one message to the portal
+  administrators through the VSPC mail pipeline: the number of clusters per state, and a table of
+  cluster, health, reasons and token expiry (cut at the table limit of VSPC, with a caption). With
+  `SummaryEmailOnlyWithProblems` (default on) nothing is sent while every cluster is Healthy. Nothing is
+  sent when VSPC cannot send e-mail. A failure is logged and never fails the job. Not verified on a
+  VSPC server.
+- Configuration backup of the clusters without their tokens: the plugin writes its own part,
+  `kasten-clusters`, with the id, name, address, namespace and CA of each cluster, and the manifest now
+  declares the configuration endpoint (`PluginSupportsConfigurationBackup`). An import replaces the
+  clusters, keeps a saved token only while the address and the CA are unchanged, and runs twice with the
+  same result. A restored cluster shows the token as Missing, is skipped by the job, is reported on the
+  plugin card, and accepts a token through Edit. A manual Refresh, a test and a save without a token are
+  refused for it. Not verified on a VSPC server.
+- The overview is built by one service shared by the page and the e-mail (no change of its answer).
 - Read history: every read (job or Refresh) adds one row to a plugin-local SQLite file
   (`kasten-history.db`, EF migration `ReadHistoryInitial`): health state and reasons, failed, completed
   and skipped counts per kind of action, policy counts, Kasten version. No token, no names, no error

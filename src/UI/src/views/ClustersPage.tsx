@@ -27,7 +27,9 @@ export const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
     {
         id: 'reasons',
         title: t($ => $.COLUMN_REASONS),
-        cell: row => row.health.reasons.map(reason => reasonText(t, reason)).join('; '),
+        cell: row => (row.token.state === 'Missing' && row.health.reasons.length === 0
+            ? t($ => $.TOKEN_MISSING_REASON)
+            : row.health.reasons.map(reason => reasonText(t, reason)).join('; ')),
         minWidth: 240,
         isSortable: false,
     },

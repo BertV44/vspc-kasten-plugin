@@ -2,16 +2,19 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Http;
 using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Auth;
+using Veeam.VSPC.Plugin.SDK.Configuration;
 using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Data;
 using Veeam.VSPC.Plugin.SDK.Hosting;
 using Veeam.VSPC.Plugin.SDK.Http;
 using Veeam.VSPC.Plugin.SDK.Scheduling;
 using Veeam.VSPC.Plugin.SDK.Scoping;
+using Veeam.VSPC.Plugin.SDK.Settings;
 using Veeam.VSPC.Plugin.SDK.Status;
 using Veeam.VSPC.Plugin.SDK.WebUi;
 using VspcKastenPlugin;
 using VspcKastenPlugin.Kasten;
+using VspcKastenPlugin.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,14 +46,19 @@ builder.Services.AddAuthorization(options =>
 });
 
 // The clusters, kept by the SDK with the token encrypted at rest. The SDK connection routes
-// (MapPluginConnections) are not mapped: they admit resellers and can reveal the token. The clusters are
-// not in the configuration backup either, because the archive holds the tokens in clear text.
+// (MapPluginConnections) are not mapped: they admit resellers and can reveal the token. The SDK
+// configuration part for connections (AddPluginConnectionsConfigurationPart) is not registered either,
+// because the archive would hold the tokens in clear text: ClusterConfigurationPart exports the clusters
+// without them, and the settings go through the SDK settings part.
 builder.Services.Configure<KastenOptions>(builder.Configuration.GetSection(KastenOptions.Section));
 builder.Services.AddPluginConnections<KastenCluster, KastenClusterProbe>();
 builder.Services.AddSingleton<ClusterTrust>();
 builder.Services.AddSingleton<KastenApiClient>();
 builder.Services.AddSingleton<KastenClusterTester>();
 builder.Services.AddSingleton<ClusterStatusReader>();
+builder.Services.AddPluginSettings<KastenSettings>();
+builder.Services.AddPluginSettingsConfigurationPart<KastenSettings>();
+builder.Services.AddPluginConfigurationPart<ClusterConfigurationPart>();
 
 // Every cluster is read on a schedule into a cache; the pages and the plugin card read the cache. An
 // operator changes the schedule under VspcPlugin:Jobs:ClusterStatusJob.
@@ -62,6 +70,12 @@ builder.Services.AddSingleton<IPluginStatusSource, KastenStatusSource>();
 // It is outside the VSPC backup and the plugin does not need it: the reads fill it again. PluginUseDb stays false.
 builder.Services.AddVspcPluginSqliteDb<ReadHistoryDbContext>(options => options.DatabaseFileName = ReadHistoryDbContext.FileName);
 builder.Services.AddSingleton<ReadHistoryStore>();
+builder.Services.AddSingleton<IClusterOverviews, ClusterOverviews>();
+
+// The daily summary e-mail through the VSPC mail pipeline, off until a Portal Administrator turns it on. An operator
+// changes the time under VspcPlugin:Jobs:SummaryEmailJob:Cron.
+builder.Services.AddSingleton<SummaryEmailSender>();
+builder.Services.AddPluginJob<SummaryEmailJob>(SummaryEmailJob.DefaultCron);
 
 // One VSPC alarm per cluster, raised and resolved with its health. The SDK registers the template.
 builder.Services.AddSingleton<IPluginAlarmTemplateSource, ClusterAlarmTemplates>();

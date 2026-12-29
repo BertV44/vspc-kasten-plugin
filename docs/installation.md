@@ -96,6 +96,8 @@ The page calls these routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763b
 | `POST /api/v1/kasten/clusters/test` | Administrator | Tests the connection of the cluster dialog: lists the Kasten policies with the given address, token and CA. Stores and audits nothing |
 | `PUT /api/v1/kasten/clusters/{id}` | Administrator | Changes a cluster |
 | `DELETE /api/v1/kasten/clusters/{id}` | Administrator | Removes a cluster from the plugin |
+| `GET /api/v1/kasten/settings` | Administrator, Operator | The plugin settings and the optional features that this version offers |
+| `PUT /api/v1/kasten/settings` | Administrator | Saves the settings (a setting left out keeps its value). Audited with the fields that changed |
 
 The body of `POST` and `PUT` is `{"name", "endpoint", "kastenNamespace", "token", "caCertificatePem"}`.
 
@@ -121,8 +123,40 @@ directory. Delete them by hand if needed.
 The read history (`kasten-history.db`, 30 days) is a SQLite file in the plugin data folder. It is not in
 the plugin configuration backup, and a restore or a purge starts it again from nothing.
 
-The clusters are not part of the plugin configuration backup, because the archive would hold the tokens
-in clear text. After a restore, enter the clusters again.
+### Configuration backup
+
+The manifest declares the configuration endpoint, which only the plugin manager calls (offline backup
+and restore on the VSPC server). The archive has two parts: the settings (`settings-KastenSettings`, the
+SDK part) and the clusters (`kasten-clusters`, the plugin's own part: id, name, address, namespace and CA).
+The SDK part for connections is not registered, because its archive would hold every token in clear
+text: the tokens are in no archive.
+
+An import replaces the clusters with those of the archive, and is safe to run twice. A cluster that
+the plugin already has keeps its token while its address and CA are the same as in the archive. Any
+other restored cluster has no token: it shows the token as Missing and Unknown health, the plugin card
+reports it (`kasten.token-missing`, Warning) and the job does not read it. Edit the cluster, enter a
+token, and Save: the next read (or Refresh) gives its state. Not verified on a VSPC server.
+
+## Settings, Home menu page and summary e-mail
+
+- **Settings** (second entry of the plugin menu). A Portal Administrator turns the daily summary e-mail
+  on and chooses whether it is sent only when a cluster is not healthy; a Portal Operator reads them.
+  Per-policy alarms and billing are stored by the service but not offered in this version, so the page
+  does not show them.
+- **Home menu**. The portal lists an entry, Kasten K10, in its Home menu, at the end of the Monitoring
+  group, for the Portal Administrator and the Portal Operator. It opens the plugin's summary page in a
+  frame: the clusters counted by health state, and a link that opens the plugin window. The entry comes from
+  `layout-config/page-config.json` (second entry, `pathFromRoot` `["", "home"]`, `pagePath`
+  `kastenSummary`) and is read when the portal starts and when the plugin list changes.
+- **Summary e-mail**. Off by default. The job `SummaryEmailJob` runs at 07:00 UTC every day (change it with
+  `VspcPlugin:Jobs:SummaryEmailJob:Cron`; a cron job that missed an occurrence while the service was down
+  runs once at start). It asks VSPC whether e-mail can be sent (mail server, sender, notifications on), and
+  otherwise sends nothing and logs it. The message goes to the portal administrators through the mail
+  server of VSPC: a title, the number of clusters per health state, and a table with the cluster, its
+  health, the reasons and the token expiry. With "only when a cluster is not healthy" the table lists those
+  clusters, and no message is sent when every cluster is Healthy (Unknown counts as not healthy: a cluster
+  not read yet, or with no token). The table is cut at the limit that VSPC reports, with a caption saying
+  how many clusters are shown. The subject and the texts follow the portal language.
 
 ## Upgrade and uninstall
 
@@ -158,6 +192,12 @@ Record the result of each check, with the VSPC version.
 | Clusters page as a company user | No access |
 | Add a cluster with its token and CA | Health "Not read yet", then a state within 5 minutes, or at once with Refresh |
 | Edit with a new address and no token | Refused: "enter the token again" |
+| Home menu as Portal Administrator and Portal Operator | An entry Kasten K10 in the Monitoring group, the counts per health state, the link opens the plugin window |
+| Home menu as another role | No entry |
+| Settings page as Portal Administrator, then Operator | Toggles and Save, then the same toggles read-only with no Save |
+| Summary e-mail on, a Critical cluster, `Cron` set to a near time | One e-mail to the portal administrators with the counts and the table |
+| Summary e-mail on, only with problems, every cluster Healthy | No e-mail |
+| Offline configuration backup, then restore on a clean plugin | The clusters are back with the token Missing, the plugin card names them, Edit with a token makes them readable |
 | Test in the Add dialog, with a good token, then a wrong one | Green "answered" note, then a red note with the reason (token rejected, certificate not trusted, ...). Nothing is saved |
 | Plugin card and alarm texts with the portal in French | French texts (not verified on a real VSPC, see `docs/sdk-deviations.md` item 21) |
 | Details of a cluster | Report, actions, policies and profiles of the cluster |

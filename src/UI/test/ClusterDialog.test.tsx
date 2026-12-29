@@ -143,6 +143,24 @@ describe('ClusterDialog', () => {
         expect(api.update.mock.calls[0][1]).toMatchObject({ endpoint: 'https://other.example:6443', token: 'new-token' });
     });
 
+    // A cluster restored from a configuration backup has no token: the field is empty and required, never the mask.
+    it('asks for a token for a cluster that has none, and sends it', async () => {
+        api.getClusters.mockResolvedValue([{ ...saved, token: { state: 'Missing', fromClaim: false } }]);
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+        expect(input(view.container, 'token').value).toBe('');
+        expect(view.getAllByText('TOKEN_MISSING_HINT').length).toBeGreaterThan(0);
+
+        save(view.container);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(api.update).not.toHaveBeenCalled();
+
+        type(view.container, 'token', 'restored-token');
+        save(view.container);
+        await waitFor(() => expect(api.update).toHaveBeenCalled());
+        expect(api.update.mock.calls[0][1]).toMatchObject({ token: 'restored-token' });
+    });
+
     it('shows the reason the service gives', async () => {
         api.create.mockRejectedValue({ errors: [{ message: 'Another cluster on this host has a different CA.', type: 'logical', code: 400 }] });
         const view = renderInShell(<ClusterDialog onClose={onClose} onSaved={onSaved} />);

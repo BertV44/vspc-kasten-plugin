@@ -66,7 +66,8 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                     name: cluster.name,
                     endpoint: cluster.endpoint,
                     kastenNamespace: cluster.kastenNamespace,
-                    token: defaultMaskPlaceholder,
+                    // No saved token (restored from a configuration backup): nothing to keep, so the field is empty and required.
+                    token: cluster.token.state === 'Missing' ? '' : defaultMaskPlaceholder,
                     caCertificatePem: cluster.caCertificatePem ?? '',
                 });
             })
@@ -178,6 +179,7 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                         {t($ => $.TEST_FAILED)} {testResult.error ? readErrorText(t, testResult.error) : testResult.message}
                     </NoteBarSh>
                 )}
+                {saved?.token.state === 'Missing' && <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.TOKEN_MISSING_HINT)}</NoteBarSh>}
                 <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.READ_ONLY_TOKEN_HINT)}</NoteBarSh>
                 {value && (
                     <FormOld
@@ -204,7 +206,7 @@ export const ClusterDialog: React.FC<ClusterDialogProps> = ({ clusterId, onClose
                                 name='token'
                                 label={t($ => $.FIELD_TOKEN)}
                                 autocomplete='new-password'
-                                hasValueMask={clusterId ? defaultMaskPlaceholder : null}
+                                hasValueMask={clusterId && saved?.token.state !== 'Missing' ? defaultMaskPlaceholder : null}
                                 width={CONTROL_WIDTH.full}
                             />
                             <Textarea

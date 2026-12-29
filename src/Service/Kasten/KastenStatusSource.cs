@@ -23,18 +23,27 @@ public sealed class KastenStatusSource(
     public const string TokenRejectedCode = "kasten.token-rejected";
     public const string TokenExpiringCode = "kasten.token-expiring";
     public const string ReadIncompleteCode = "kasten.read-incomplete";
+    public const string TokenMissingCode = "kasten.token-missing";
     public const string JobFailedCode = "kasten.status-job-failed";
 
     public async ValueTask<PluginStatusReport> GetStatusAsync(CancellationToken ct = default)
     {
-        var clusters = (await store.ListAsync(PluginOwners.Provider, ct)).Where(cluster => cluster.IsComplete).ToList();
-        if (clusters.Count == 0)
+        var all = await store.ListAsync(PluginOwners.Provider, ct);
+        if (all.Count == 0)
         {
             return PluginStatusReport.NotConfigured(Resources.StatusNotConfigured);
         }
 
         var now = time.GetUtcNow();
+        var clusters = all.Where(cluster => cluster.IsComplete).ToList();
         var issues = new List<PluginStatusIssue>();
+
+        // A cluster restored from a configuration backup has no token: the job skips it until an administrator enters one.
+        foreach (var cluster in all.Where(cluster => string.IsNullOrWhiteSpace(cluster.Token)))
+        {
+            issues.Add(new PluginStatusIssue(TokenMissingCode, ResourcesTemplates.IssueTokenMissing.Format(cluster: cluster.Name), PluginIssueLevel.Warning, now));
+        }
+
         var alarmed = new HashSet<PluginStatusIssue>();
         foreach (var cluster in clusters)
         {

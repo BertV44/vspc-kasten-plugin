@@ -20,6 +20,10 @@ if (!existsSync(join(root, 'sdk-drop', 'extracted', 'redist'))) {
 
 rmSync(output, { recursive: true, force: true });
 
+// The SDK writes src/Service/plugin.manifest.xml only when it is missing, so a stale copy would go into the package
+// without the entries of a newer Service.csproj (PluginSupportsConfigurationBackup, for example). Git ignores it.
+rmSync(join(root, 'src', 'Service', 'plugin.manifest.xml'), { force: true });
+
 // npm 10 fails on the file: overrides of the UI kit ("Cannot read properties of null (reading 'edgesOut')").
 run('npx', ['--yes', 'npm@11', 'ci', '--no-audit', '--no-fund'], { cwd: ui });
 run('npm', ['run', 'build:production'], { cwd: ui });

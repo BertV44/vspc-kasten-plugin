@@ -22,7 +22,7 @@ in the plugin configuration. The SDK reads these keys from the service configura
 
 | State | Meaning |
 |---|---|
-| `Unknown` | Not read since the service started |
+| `Unknown` | Not read since the service started, or never read because the cluster has no token (the token state is then Missing) |
 | `Healthy` | No reason below |
 | `Warning` | Only reasons marked Warning |
 | `Critical` | At least one reason marked Critical |
@@ -81,9 +81,10 @@ because VSPC raises its built-in alarm "Plugin state" from it:
 | `kasten.token-expiring` | Warning | A token expires soon |
 | `kasten.cluster-unreadable` | Error | A cluster cannot be read |
 | `kasten.read-incomplete` | Warning | Part of a cluster cannot be read |
+| `kasten.token-missing` | Warning | A cluster has no token (restored from a configuration backup). It is not read, so it has no alarm |
 | `kasten.status-job-failed` | Error | The last run of the job failed |
 
-No cluster gives `NotConfigured`; no issue gives `Configured`. With issues, the state is
+No cluster at all gives `NotConfigured` (a cluster without a token counts as a cluster); no issue gives `Configured`. With issues, the state is
 `ConfigurationFailed` when the alarm of every cluster concerned was taken by VSPC (the cluster alarm
 already tells them, and VSPC raises no "Plugin state" alarm for that state), and `ConfiguredWithIssues`
 otherwise. A failed backup on a cluster is told by the cluster alarm and the plugin pages, not by the

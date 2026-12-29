@@ -9,13 +9,17 @@ screenshots of VSPC.
 
 ## Who sees what
 
-| Role | Clusters page | Add, edit, remove | Details, refresh |
-|---|---|---|---|
-| Portal Administrator | Yes | Yes | Yes |
-| Portal Operator | Yes | No | Yes |
-| Other roles (read-only operator, resellers, companies) | No | No | No |
+| Role | Clusters page and Home summary | Add, edit, remove | Details, refresh | Settings |
+|---|---|---|---|---|
+| Portal Administrator | Yes | Yes | Yes | Read and save |
+| Portal Operator | Yes | No | Yes | Read only |
+| Other roles (read-only operator, resellers, companies) | No | No | No | No |
 
-Open the plugin from its card on the Plugins page of VSPC.
+Open the plugin from its card on the Plugins page of VSPC. The menu of the plugin has two pages:
+Clusters and Settings.
+
+The Home menu of the portal also has an entry, Kasten K10, in the Monitoring group. It shows how many
+clusters are Healthy, Warning, Critical and Unknown, and a link that opens the plugin.
 
 ## The Clusters page
 
@@ -106,6 +110,22 @@ oc -n kasten-io create token vspc-kasten-reader --duration=2160h
 kubectl -n kasten-io create token vspc-kasten-reader --duration=2160h
 ```
 
+## Clusters with no token
+
+After a restore from a configuration backup, the clusters are back without their tokens (a token is
+never in a backup). Such a cluster shows the token as Missing, the health as Unknown and the reason "No
+token saved", and the plugin card reports it. The plugin does not read it, and Refresh and Test are
+refused until it has a token. Choose Edit, enter the token of the ServiceAccount, and Save.
+
+## Settings
+
+The Settings page holds the **Summary e-mail**. It is off by default. When on, the plugin sends one
+e-mail a day (07:00 UTC unless the service schedule is changed) to the portal administrators, through the
+mail server of VSPC: the number of clusters per health state and a table of the clusters that need a
+look, with the reasons and the token expiry. By default nothing is sent when every cluster is Healthy.
+Nothing is sent either when VSPC has no mail server or sender set up. A Portal Operator sees the
+settings and cannot change them.
+
 ## Alarms
 
 Each cluster has one alarm on the VSPC alarm tab, **Kasten cluster health**. It is raised as a warning
@@ -122,5 +142,6 @@ these problems, the card shows Configuration failed without a second "Plugin sta
 ## What the plugin does not do
 
 - It never starts, changes or deletes anything on a cluster: its ServiceAccount can only read.
-- It sends no e-mail of its own (VSPC notifies about its alarms as configured in VSPC).
+- It sends e-mail only through the mail server of VSPC, and only the daily summary when a Portal
+  Administrator turned it on. VSPC notifies about its alarms as configured in VSPC.
 - It reads no Prometheus metrics and no restore point.

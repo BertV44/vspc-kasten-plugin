@@ -169,7 +169,9 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                     {reasonText(t, reason)}
                 </NoteBarSh>
             ))}
-            {!status && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.NOT_READ_YET)}</NoteBarSh>}
+            {detail.cluster.token.state === 'Missing'
+                ? <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.TOKEN_MISSING_HINT)}</NoteBarSh>
+                : !status && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.NOT_READ_YET)}</NoteBarSh>}
 
             <FormLayout inlineLabel>
                 <FieldLayout label={t($ => $.COLUMN_HEALTH)}><HealthLine state={detail.health.state} /></FieldLayout>
