@@ -13,6 +13,8 @@ clusters. Administrators only, read-only.
   actions.
 - Reads every cluster every 5 minutes and rates it Healthy, Warning or Critical, with the reasons.
 - Warns before a token expires, and shows on the VSPC plugin card when a cluster cannot be read.
+- One page in the portal: the clusters with their health, the details of each cluster, and the add,
+  edit and remove dialogs for the Portal Administrator. English and French.
 
 ## Requirements
 

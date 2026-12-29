@@ -51,7 +51,7 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 2. Hosting proof (ported to SDK 9.4, built and tested locally, awaiting a VSPC 9.4 test server)
 3. Data proof (approved)
 4. Backend (approved)
-5. UI
+5. UI (approved; not run in a portal yet)
 6. Package and documentation
 
 ## Commands

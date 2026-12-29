@@ -35,6 +35,11 @@ npm test
 npm run build:production
 ```
 
+The UI tests (`npm test`) check the locale files, the form checks of the cluster dialog and the
+reading of the service's error body. The pages themselves are not tested in a browser: the UI kit
+needs the VSPC portal to sign in, and component tests would need Testing Library, which the project
+does not use. The service test `UiContractTests` checks the JSON names that `src/UI/src/api.ts` reads.
+
 ## Test the service
 
 ```bash

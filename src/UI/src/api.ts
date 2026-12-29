@@ -1,25 +1,203 @@
+import { useMemo } from 'react';
+import { useGlobalServices } from '@veeam-vspc/shared/components';
 import type { TransportRequestOptions, TransportService } from '@veeam-vspc/shared/generic/core';
+import type { BaseRequestData } from '@veeam-vspc/shared/generic/interfaces';
 import { appMountPath } from '@veeam-vspc/shared/vspc/helpers';
 
-export interface RestRoleLookup {
-    answered: boolean;
-    role: string | null;
+// The browser's view of the service models (src/Service/Kasten/ClusterStatus.cs and ClusterHealth.cs),
+// written by hand. The service leaves out null members, so every nullable member is also optional.
+
+export type TokenState = 'Missing' | 'Valid' | 'ExpiringSoon' | 'Expired';
+export type HealthState = 'Unknown' | 'Healthy' | 'Warning' | 'Critical';
+export type HealthReason =
+    | 'TokenRejected'
+    | 'TokenExpiringSoon'
+    | 'ClusterUnreadable'
+    | 'ReadIncomplete'
+    | 'ActionsFailed'
+    | 'ActionsRetrying'
+    | 'PolicyInvalid'
+    | 'ProfileInvalid'
+    | 'LicenseNotValid'
+    | 'ReportMissingOrOld';
+export type ReadErrorKind =
+    | 'TokenRejected'
+    | 'Forbidden'
+    | 'NotFound'
+    | 'CertificateUntrusted'
+    | 'RedirectRefused'
+    | 'Unreachable'
+    | 'Timeout'
+    | 'Unexpected';
+
+export interface TokenInfo {
+    state: TokenState;
+    expiresAt?: string | null;
+    fromClaim: boolean;
 }
 
-export interface SessionInfo {
-    /** VspcUserRole name resolved by the plugin SDK over gRPC. */
-    role: string;
-    userName: string | null;
-    rest: RestRoleLookup;
+export interface ClusterHealth {
+    state: HealthState;
+    reasons: HealthReason[];
 }
 
-// The plugin's own API goes through the portal transport, which adds Authorization and X-Ui-Request.
-// The page shows failures itself, so the portal error dialog is turned off.
-const pluginRequest: Partial<TransportRequestOptions> = {
+export interface ClusterSummary {
+    id: string;
+    name: string;
+    endpoint: string;
+    kastenNamespace: string;
+    hasCaCertificate: boolean;
+    caCertificatePem?: string | null;
+    token: TokenInfo;
+}
+
+export interface ClusterOverview {
+    id: string;
+    name: string;
+    endpoint: string;
+    token: TokenInfo;
+    health: ClusterHealth;
+    checkedAt?: string | null;
+    k10Version?: string | null;
+    policyCount?: number | null;
+    pausedPolicyCount?: number | null;
+    failedActions?: number | null;
+    completedActions?: number | null;
+}
+
+export interface ReadError {
+    kind: ReadErrorKind;
+    httpStatus?: number | null;
+}
+
+export interface Section<T> {
+    items?: T[] | null;
+    truncated: boolean;
+    error?: ReadError | null;
+}
+
+export interface ActionRun {
+    state?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    error?: string | null;
+}
+
+export interface PolicyStatus {
+    name: string;
+    frequency?: string | null;
+    paused: boolean;
+    actions: string[];
+    validation?: string | null;
+    lastRun?: ActionRun | null;
+}
+
+export interface ProfileStatus {
+    name: string;
+    type?: string | null;
+    validation?: string | null;
+}
+
+export interface ReportSummary {
+    name: string;
+    reportTime?: string | null;
+    k10Version?: string | null;
+    clusterName?: string | null;
+    licensing?: { status?: string | null; type?: string | null; nodeCount?: number | null; nodeLimit?: number | null; expiry?: string | null } | null;
+    compliance?: { applicationCount?: number | null; compliantCount?: number | null; nonCompliantCount?: number | null; unmanagedCount?: number | null } | null;
+}
+
+export interface ActionFailure {
+    name: string;
+    namespace?: string | null;
+    policy?: string | null;
+    appNamespace?: string | null;
+    startTime?: string | null;
+    error?: string | null;
+}
+
+export interface ActionSummary {
+    kind: 'run' | 'backup' | 'export';
+    since: string;
+    byState?: Record<string, number> | null;
+    failures?: ActionFailure[] | null;
+    truncated: boolean;
+    error?: ReadError | null;
+}
+
+export interface ClusterStatus {
+    id: string;
+    name: string;
+    checkedAt: string;
+    token: TokenInfo;
+    report: { latest?: ReportSummary | null; truncated: boolean; error?: ReadError | null };
+    policies: Section<PolicyStatus>;
+    profiles: Section<ProfileStatus>;
+    actions: ActionSummary[];
+}
+
+export interface ClusterDetail {
+    cluster: ClusterSummary;
+    health: ClusterHealth;
+    status?: ClusterStatus | null;
+}
+
+/** The body of a cluster add or change. A token left out keeps the saved one (change only). */
+export interface ClusterInput {
+    name: string;
+    endpoint: string;
+    kastenNamespace: string;
+    token?: string;
+    caCertificatePem: string;
+}
+
+// The plugin's own API goes through the portal transport, which owns the token. A plugin call adds the
+// plugin mount itself and turns the portal prefixes off. The pages show failures themselves, so the
+// portal error dialog stays off unless a caller has no place of its own for the message.
+const options = (showDefaultError: boolean): Partial<TransportRequestOptions> => ({
     skipBaseUrl: true,
     skipRestPrefix: true,
-    notShowDefaultError: true,
+    notShowDefaultError: !showDefaultError,
+});
+
+const at = (path: string) => `${appMountPath}/api/v1/kasten${path}`;
+const cluster = (id: string) => `/clusters/${encodeURIComponent(id)}`;
+
+export class KastenApi {
+    constructor(private readonly transport: TransportService<unknown>) {}
+
+    getOverview(showDefaultError = false): Promise<ClusterOverview[]> {
+        return this.transport.get<unknown, ClusterOverview[]>(at('/overview'), undefined, options(showDefaultError));
+    }
+
+    getDetail(id: string): Promise<ClusterDetail> {
+        return this.transport.get<unknown, ClusterDetail>(at(`${cluster(id)}/status`), undefined, options(false));
+    }
+
+    refresh(id: string): Promise<ClusterDetail> {
+        return this.transport.post<object, ClusterDetail>(at(`${cluster(id)}/refresh`), {} as object & BaseRequestData, options(false));
+    }
+
+    getClusters(): Promise<ClusterSummary[]> {
+        return this.transport.get<unknown, ClusterSummary[]>(at('/clusters'), undefined, options(false));
+    }
+
+    create(input: ClusterInput): Promise<ClusterSummary> {
+        return this.transport.post<ClusterInput, ClusterSummary>(at('/clusters'), input as ClusterInput & BaseRequestData, options(false));
+    }
+
+    update(id: string, input: ClusterInput): Promise<ClusterSummary> {
+        return this.transport.put<ClusterInput, ClusterSummary>(at(cluster(id)), input as ClusterInput & BaseRequestData, options(false));
+    }
+
+    remove(id: string): Promise<unknown> {
+        return this.transport.delete<unknown, unknown>(at(cluster(id)), undefined, options(false));
+    }
+}
+
+export const useKastenApi = (): KastenApi => {
+    const { transportService } = useGlobalServices();
+    return useMemo(() => new KastenApi(transportService), [transportService]);
 };
 
-export const getSession = (transport: TransportService<unknown>): Promise<SessionInfo> =>
-    transport.get<unknown, SessionInfo>(`${appMountPath}/api/v1/kasten/session`, undefined, pluginRequest);
+export { errorMessage } from './errors';

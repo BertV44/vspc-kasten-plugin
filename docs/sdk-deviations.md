@@ -27,9 +27,10 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 
 | # | Template behavior | Project behavior |
 |---|---|---|
-| 10 | Sample pages, wizards, settings, jobs, alarms, billing, agent half | One page: the hosting proof |
-| 11 | UI tests with Testing Library, i18next hot reload in development | Vitest for the locale files only. No development server setup |
+| 10 | Sample pages, wizards, settings, jobs, alarms, billing, agent half | One page, Clusters (grid, details side panel, add and edit dialog), one job, the status source. No alarm, billing or agent half |
+| 11 | UI tests with Testing Library, i18next hot reload in development | Vitest for the locale files and the pure UI logic, no component tests (no Testing Library dependency). No development server setup |
 | 12 | Template configuration files carry no license | Not copied. The project's own files cover the same settings |
+| 20 | The template's `usePluginApi`, `errorMessage`, `StatusCell` and `GridDateColumn` | Written again for this plugin in `src/UI/src/api.ts`, `errors.ts` and `views/status.tsx`, from the rules of the SDK UI docs |
 
 ## Clusters and calls to the clusters (step 3)
 

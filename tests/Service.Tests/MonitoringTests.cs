@@ -177,3 +177,67 @@ public sealed class HealthRulesTests
         Assert.Equal([reason], health.Reasons);
     }
 }
+
+/// <summary>
+/// The JSON names the UI reads (src/UI/src/api.ts), exactly as the service writes them: a rename on
+/// either side breaks this test rather than the page.
+/// </summary>
+[Collection(PluginHostCollection.Name)]
+public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<TrustedPluginHost>
+{
+    private static System.Text.Json.JsonElement At(System.Text.Json.JsonElement element, params string[] path)
+    {
+        foreach (var name in path)
+        {
+            Assert.True(element.TryGetProperty(name, out element), $"missing {name}");
+        }
+
+        return element;
+    }
+
+    [Fact]
+    public async Task The_service_writes_the_names_the_UI_reads()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var cluster = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(now));
+        var created = await host.CreateAsync(new ClusterInput("contract", cluster.Endpoint(), null, KastenSamples.Token(now.AddDays(10)), TestPki.Shared.CaPem));
+
+        using var refresh = await host.SendAsync(HttpMethod.Post, $"{Api.Clusters}/{created.Id}/refresh", PluginTestUsers.ProviderAdmin);
+        using var detail = System.Text.Json.JsonDocument.Parse(await refresh.Content.ReadAsStringAsync());
+        var root = detail.RootElement;
+        Assert.Equal(created.Id.ToString(), At(root, "cluster", "id").GetString());
+        Assert.StartsWith("-----BEGIN CERTIFICATE-----", At(root, "cluster", "caCertificatePem").GetString());
+        Assert.Equal("ExpiringSoon", At(root, "cluster", "token", "state").GetString());
+        At(root, "cluster", "token", "expiresAt");
+        Assert.True(At(root, "cluster", "token", "fromClaim").GetBoolean());
+        Assert.Equal("Critical", At(root, "health", "state").GetString());
+        Assert.Contains("ActionsFailed", At(root, "health", "reasons").EnumerateArray().Select(reason => reason.GetString()));
+        var status = At(root, "status");
+        At(status, "checkedAt");
+        Assert.Equal("9.0.13", At(status, "report", "latest", "k10Version").GetString());
+        Assert.Equal(505, At(status, "report", "latest", "licensing", "nodeLimit").GetInt32());
+        Assert.Equal(73, At(status, "report", "latest", "compliance", "unmanagedCount").GetInt32());
+        At(status, "report", "latest", "reportTime");
+        Assert.False(At(status, "policies", "truncated").GetBoolean());
+        var policy = At(status, "policies", "items").EnumerateArray().First(item => At(item, "name").GetString() == "daily-apps");
+        Assert.Equal("Complete", At(policy, "lastRun", "state").GetString());
+        At(policy, "lastRun", "startTime");
+        Assert.False(At(policy, "paused").GetBoolean());
+        Assert.Equal("Failed", At(status, "profiles", "items").EnumerateArray().Single(item => At(item, "name").GetString() == "vsphere").GetProperty("validation").GetString());
+        var backup = At(status, "actions").EnumerateArray().Single(item => At(item, "kind").GetString() == "backup");
+        Assert.Equal(1, At(backup, "byState", "Failed").GetInt32());
+        var failure = At(backup, "failures").EnumerateArray().Single();
+        Assert.Equal("billing", At(failure, "appNamespace").GetString());
+        Assert.Equal("Failed to snapshot volume", At(failure, "error").GetString());
+
+        using var overviewResponse = await host.SendAsync(HttpMethod.Get, Api.Overview, PluginTestUsers.ProviderAdmin);
+        using var overview = System.Text.Json.JsonDocument.Parse(await overviewResponse.Content.ReadAsStringAsync());
+        var row = overview.RootElement.EnumerateArray().Single(item => At(item, "id").GetString() == created.Id.ToString());
+        foreach (var name in new[] { "name", "endpoint", "checkedAt", "k10Version", "policyCount", "pausedPolicyCount", "failedActions", "completedActions" })
+        {
+            At(row, name);
+        }
+
+        Assert.Equal("Critical", At(row, "health", "state").GetString());
+    }
+}

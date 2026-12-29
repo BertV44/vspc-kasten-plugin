@@ -79,9 +79,14 @@ Delete the token file once it is entered in the plugin.
 
 ## Add a cluster to the plugin
 
-Only a Portal Administrator can add, change or remove a cluster; a Portal Operator can read them. There
-is no page for it yet (step 5). The routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763bf` on
-the portal:
+Open the plugin from its card. The Clusters page lists every cluster with its health; a double click,
+or Details, opens the cluster: the reasons, the token, the latest Kasten report, the actions of the last
+24 hours with their failures, the policies and the profiles. Refresh reads a cluster at once.
+
+Only a Portal Administrator sees Add, Edit and Remove; a Portal Operator reads the clusters. In the Add
+dialog, paste the token of the ServiceAccount and the CA file (`api-ca.pem`) prepared above.
+
+The page calls these routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763bf` on the portal:
 
 | Route | Who | What |
 |---|---|---|
@@ -109,19 +114,23 @@ directory. Delete them by hand if needed.
 The clusters are not part of the plugin configuration backup, because the archive would hold the tokens
 in clear text. After a restore, enter the clusters again.
 
-## Hosting proof checklist
+## Checklist on a VSPC server
 
 Record the result of each check, with the VSPC version.
 
 | Check | Expected |
 |---|---|
 | Upload of the signed package | Installed without error |
-| Plugin card | Leaves "Connecting..." within a minute, no error |
-| Plugin page as Portal Administrator | Role displayed |
-| Plugin page as Portal Operator | Role displayed |
-| Plugin page as a reseller administrator | No access (no menu entry, `403` from the service) |
-| Plugin page as a company user | No access |
-| Diagnostics: role over gRPC and over REST | Both show the same role |
+| Plugin card, no cluster | Not configured: "No Kasten cluster is configured." |
+| Clusters page as Portal Administrator | The page, the community notice, Add, Edit and Remove |
+| Clusters page as Portal Operator | The page, Details and Refresh only |
+| Clusters page as a reseller administrator | No access (no menu entry, `403` from the service) |
+| Clusters page as a company user | No access |
+| Add a cluster with its token and CA | Health "Not read yet", then a state within 5 minutes, or at once with Refresh |
+| Edit with a new address and no token | Refused: "enter the token again" |
+| Details of a cluster | Report, actions, policies and profiles of the cluster |
+| Plugin card with a cluster that cannot be read | Configured with issues, the cluster named |
+| `GET /api/v1/kasten/session` (hosting check) | The same role over gRPC and over REST |
 | UI language | English, French when the browser or the portal is in French |
 | Log download from the portal | ZIP file |
 

@@ -1,12 +1,14 @@
 namespace VspcKastenPlugin.Kasten;
 
 /// <summary>What the browser gets for a cluster. Never the token.</summary>
+/// <param name="CaCertificatePem">The saved CA, which is public: the edit form shows it and sends it back.</param>
 public sealed record ClusterSummary(
     Guid Id,
     string Name,
     string Endpoint,
     string KastenNamespace,
     bool HasCaCertificate,
+    string? CaCertificatePem,
     TokenInfo Token);
 
 /// <summary>

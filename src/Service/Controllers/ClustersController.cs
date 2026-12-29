@@ -182,6 +182,7 @@ public sealed class ClustersController(
         cluster.Endpoint ?? string.Empty,
         cluster.KastenNamespace,
         !string.IsNullOrWhiteSpace(cluster.CaCertificatePem),
+        cluster.CaCertificatePem,
         TokenExpiry.Describe(cluster, options.Value, time.GetUtcNow()));
 
     /// <summary>Copies the input onto the cluster; returns the problem for the operator, or null.</summary>
