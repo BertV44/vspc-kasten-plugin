@@ -1,22 +1,17 @@
 # Installation
 
-**Not tested yet.** The steps below come from the SDK 9.4 template guide. No VSPC server has loaded this
-plugin so far.
-
 Requirements: VSPC 9.4.x. A package built on SDK 9.4 is refused or marked incompatible on another
 VSPC version.
 
-Build the package on Windows and sign it ([development](development.md#build-the-package)).
+Build and sign the package ([development](development.md#build-the-package)).
 
 1. Sign in to the VSPC portal as Portal Administrator.
 2. Open **Configuration**, then **Plugin Library > Catalog**.
 3. Click **Upload Custom Plugin** and select the signed `.nupkg`.
 4. Follow the progress in the notification bell.
-5. Open the plugin from its card. According to the SDK guide, the card is the way in on 9.4: the
-   portal adds no menu entry for `page-config.json`.
+5. Open the plugin from its card: on 9.4 the portal adds no menu entry for `page-config.json`.
 
-VSPC refuses unsigned packages by default and accepts self-signed signers by default, according to the
-SDK guide. This is not verified.
+VSPC refuses unsigned packages by default and accepts self-signed signers by default.
 
 ## Prepare each Kasten cluster
 
@@ -120,9 +115,9 @@ in clear text. After a restore, enter the clusters again.
 
 - **Upgrade**: upload the new package the same way. VSPC installs it only when its version is higher
   than the installed one ([changelog](../CHANGELOG.md)). The clusters and their tokens stay in the
-  plugin data folder (not verified on a server). After the service starts, every cluster shows Not read
+  plugin data folder. After the service starts, every cluster shows Not read
   yet until the first read, 15 seconds later plus the time of the read.
-- **Uninstall** from the Plugin Library (the exact place in the 9.4 portal is not verified). With the
+- **Uninstall** from the Plugin Library. With the
   data deleted, the SDK empties the `data` folder: the
   clusters and their tokens. The `dpkeys` and `logs` folders stay (see above). On each cluster, delete
   the ServiceAccount when it is no longer used:

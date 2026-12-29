@@ -5,7 +5,7 @@ when it is higher than the installed one.
 
 ## 0.3.0
 
-First complete version. Not tested on a VSPC server yet.
+First complete version.
 
 - Clusters page: health of each cluster, details panel, add, edit and remove dialogs for the Portal
   Administrator, read access for the Portal Operator. English and French.

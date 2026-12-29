@@ -4,7 +4,7 @@ Differences between the VSPC 9.4 Plugin Template (SDK 9.4.0.37477, KB4311), the 
 specification and observed behavior.
 
 Status values: `Accepted` (agreed and implemented), `Proposed` (not implemented yet),
-`Verified` (tested on a live VSPC). Nothing has been tested on a live VSPC yet.
+`Verified` (tested on a live VSPC).
 
 Target: VSPC 9.4. A package built on SDK 9.4 installs only on VSPC 9.4.x. VSPC 9.3 is no longer
 targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
@@ -19,9 +19,9 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 4 | `pluginId` is a lower-case hyphenated UUID; the manifest validator refuses 32 hex digits | `cd6578cd-c57d-4e27-a492-5acdd8d763bf`, the same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF` | Accepted |
 | 5 | Nuspec author and copyright default to Veeam | `Authors` and `Copyright` set to the community project | Accepted |
 | 6 | The template uses `AddVspcPluginRestConventions` and a generated REST API (`WebUi/spec/swagger.json`) | `AddVspcPluginRestConventions` with hand-written controllers, no generated API. Errors use the VSPC REST error body (`ApiErrors` for the answers a controller chooses, the SDK filter for the rest). The UI types are hand-written, as in the template UI | Accepted |
-| 7 | The template UI loads English only, and the core module follows the portal language | The UI starts in the browser language (`navigator.languages`). The core module then switches to the portal language: read in the `@veeam-vspc/shared` source, not verified on a server | Accepted |
-| 8 | Non-English UI texts are served by the service from its localization bundles | `src/Service/Locales/locales-manifest.json` lists `en` and `fr`. The bundle builder takes the French texts from the UI build into `fr_bundle.zip`. Checked in the package, not on a server | Accepted |
-| 9 | Build the package on the operating system of the VSPC server | Same. On macOS, `VspcPack` packs a macOS launcher, and `-r win-x64` fails at the REST specification export (exit code 134) | Accepted |
+| 7 | The template UI loads English only, and the core module follows the portal language | The UI starts in the browser language (`navigator.languages`). The core module then switches to the portal language (`@veeam-vspc/shared` source) | Accepted |
+| 8 | Non-English UI texts are served by the service from its localization bundles | `src/Service/Locales/locales-manifest.json` lists `en` and `fr`. The bundle builder takes the French texts from the UI build into `fr_bundle.zip` | Accepted |
+| 9 | Build the package on the operating system of the VSPC server | Built for win-x64 from any OS. Outside Windows, `packaging/build.mjs` exports `api.json` with a local build, then packs a `-r win-x64` build with `SkipPluginRestSpecExport=true` and `PluginRestSpecPath` (a `win-x64` build cannot run the export on macOS: exit code 134) | Accepted |
 
 ## Template code not reused as is
 

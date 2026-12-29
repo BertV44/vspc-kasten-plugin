@@ -17,10 +17,6 @@ const run = (command, args, options = {}) =>
 if (!existsSync(join(root, 'sdk-drop', 'extracted', 'redist'))) {
     throw new Error('VSPC SDK 9.4 not found in sdk-drop/extracted. Download it from https://www.veeam.com/kb4311.');
 }
-if (process.platform !== 'win32') {
-    // VspcPack packs the build output of the service as is. VSPC 9.4 on Windows needs the .exe launcher.
-    console.warn('Not on Windows: the package has no VspcKastenPlugin.Service.exe and cannot run on a Windows VSPC server.');
-}
 
 rmSync(output, { recursive: true, force: true });
 
@@ -28,11 +24,26 @@ rmSync(output, { recursive: true, force: true });
 run('npx', ['--yes', 'npm@11', 'ci', '--no-audit', '--no-fund'], { cwd: ui });
 run('npm', ['run', 'build:production'], { cwd: ui });
 
-// VspcPack runs the host once to export the REST specification. The host needs a writable data folder.
+// VspcPack packs the build output of the service as is, and VSPC 9.4 on Windows starts
+// VspcKastenPlugin.Service.exe. On Windows one build does both. Elsewhere the build runs twice: a build
+// for the local OS exports the REST specification (the export runs the host, which cannot run a win-x64
+// build here), then a win-x64 build packs the Windows launcher with that specification.
+// The host needs a writable data folder for the export.
 const dataRoot = mkdtempSync(join(tmpdir(), 'vspc-kasten-pack-'));
+const env = { env: { ...process.env, VSPC_PLUGIN_DATA_ROOT: dataRoot } };
 try {
-    run('dotnet', ['build', join('src', 'Service'), '-t:VspcPack', '-c', 'Release', '--nologo'],
-        { env: { ...process.env, VSPC_PLUGIN_DATA_ROOT: dataRoot } });
+    if (process.platform === 'win32') {
+        run('dotnet', ['build', join('src', 'Service'), '-t:VspcPack', '-c', 'Release', '--nologo'], env);
+    } else {
+        const specification = join(dataRoot, 'api.json');
+        run('dotnet', ['build', join('src', 'Service'), '-c', 'Release', '--nologo', `-p:PluginRestSpecPath=${specification}`], env);
+        if (!existsSync(specification)) {
+            throw new Error('The REST specification was not exported.');
+        }
+        run('dotnet', ['build', join('src', 'Service'), '-t:VspcPack', '-c', 'Release', '--nologo',
+            '-r', 'win-x64', '--self-contained', 'false',
+            '-p:SkipPluginRestSpecExport=true', `-p:PluginRestSpecPath=${specification}`], env);
+    }
 } finally {
     rmSync(dataRoot, { recursive: true, force: true });
 }
@@ -51,6 +62,9 @@ if (unexpected.length) {
     throw new Error(`Refusing the package: unexpected paths in api.json: ${unexpected.join(', ')}`);
 }
 const forbidden = entries.filter(entry => /_communication\.|\.(p12|pfx|proto|key)$/i.test(entry));
+if (!entries.includes('content/any/any/service/VspcKastenPlugin.Service.exe')) {
+    throw new Error('Refusing the package: the Windows launcher VspcKastenPlugin.Service.exe is missing.');
+}
 if (forbidden.length) {
     throw new Error(`Refusing the package: ${forbidden.join(', ')}`);
 }

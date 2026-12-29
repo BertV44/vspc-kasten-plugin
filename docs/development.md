@@ -1,7 +1,7 @@
 # Development and packaging
 
 The commands on this page were run on macOS 27.3 (arm64) with .NET SDK 10.0.405, Node.js 22.24.0 and
-npm 11. Windows has not been tested. The package must be built on Windows (see below).
+npm 11. The package builds on macOS, Linux or Windows (see below).
 
 ## Prerequisites
 
@@ -52,8 +52,7 @@ route (`401` without a user, `403` for refused roles, `403` for the Portal Opera
 that the token is never returned and is encrypted at rest, and the cluster read against a local HTTPS
 server that answers like the Kubernetes API: CA check, refused redirect, timeout, paging, read-only
 guard, the status job, the health rules, the plugin card, the VSPC error body and the refusal of a
-forwarded call to the service endpoints. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)). They do not
-replace a test on a VSPC server.
+forwarded call to the service endpoints. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)).
 
 `LiveClusterTests` reads a real cluster through the plugin and is skipped unless three variables are
 set. Use the token of the read-only ServiceAccount ([installation](installation.md#prepare-each-kasten-cluster)):
@@ -76,9 +75,11 @@ The script builds the UI, then runs `VspcPack`, which writes the manifest, the n
 dependency on `Veeam.VSPC.Plugin.SDK` 9.4.0.37477, `rest-specification/api.json` and the localization
 bundles. The package is written to `build/`.
 
-Run it on Windows. `VspcPack` packs the build output of the service as is, so a package built on macOS
-or Linux has no `VspcKastenPlugin.Service.exe` and cannot run on a Windows VSPC server. The script warns
-when it runs elsewhere.
+`VspcPack` packs the build output of the service as is, and VSPC starts
+`VspcKastenPlugin.Service.exe`. On Windows one build does it. On macOS and Linux the script builds twice:
+a build for the local system exports `api.json` (the export runs the host), then a `win-x64` build packs
+the Windows launcher with that file (`SkipPluginRestSpecExport` and `PluginRestSpecPath` of the SDK).
+The script refuses a package without `VspcKastenPlugin.Service.exe`.
 
 The script refuses a package that holds a certificate or key file, or whose REST specification
 (`api.json`) has a path outside `/api/v1/kasten/` besides the SDK locale route: VSPC forwards a browser
@@ -119,7 +120,7 @@ Keep the certificate and its password outside the repository.
    add the version to `CHANGELOG.md`.
 2. Run the tests: `dotnet test tests/Service.Tests` and, in `src/UI`, `npm run check-types` and
    `npm test`. With a lab cluster, also run `LiveClusterTests`.
-3. On Windows, build and sign: `node packaging/build.mjs` with `VSPC_SIGN_CERT` and
+3. Build and sign: `node packaging/build.mjs` with `VSPC_SIGN_CERT` and
    `VSPC_SIGN_PASSWORD` set.
 4. Install it on a lab VSPC and go through the [checklist](installation.md#checklist-on-a-vspc-server).
 5. Tag the commit (`v0.3.0`) and attach the package to a GitHub release.

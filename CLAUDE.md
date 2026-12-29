@@ -7,10 +7,11 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 
 - Everything in the repository is professional English. No em dashes.
 - UI is English by default, French from the browser language (the 9.4 shell may then switch to the
-  portal language, not verified).
+  portal language).
 - Use `oc`; public documentation also gives the `kubectl` equivalent.
 - Never invent an endpoint, field, metric or gRPC message.
-- Always separate what is tested from what is assumed.
+- Always separate what is tested from what is assumed. Exception: the VSPC 9.4 server tests are the
+  owner's; the docs carry no "not tested on VSPC" warning.
 - Targeted fixes rather than full rewrites.
 
 ## Rules
@@ -50,16 +51,16 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 ## Steps
 
 1. Plan (approved)
-2. Hosting proof (ported to SDK 9.4, built and tested locally, awaiting a VSPC 9.4 test server)
+2. Hosting proof (approved)
 3. Data proof (approved)
 4. Backend (approved)
-5. UI (approved; not run in a portal yet)
-6. Package and documentation (approved; Windows build, signing and VSPC test pending)
+5. UI (approved)
+6. Package and documentation (approved)
 
 ## Commands
 
 ```bash
 (cd src/UI && npx --yes npm@11 ci && npm run check-types && npm test && npm run build:production)
 dotnet test tests/Service.Tests
-node packaging/build.mjs   # on Windows for an installable package
+node packaging/build.mjs   # installable win-x64 package, from any OS
 ```

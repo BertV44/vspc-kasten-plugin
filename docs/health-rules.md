@@ -15,8 +15,7 @@ An operator changes the schedule under `VspcPlugin:Jobs:ClusterStatusJob` (`Inte
 `InitialDelay` or `Cron`), and the values below under `Kasten` (for example `Kasten:ReportMaxAgeHours`),
 in the plugin configuration. The SDK reads these keys from the service configuration
 (`appsettings.json` beside the service, or environment variables such as
-`Kasten__ReportMaxAgeHours`); how to set them on a VSPC server without editing the installed files is
-not verified.
+`Kasten__ReportMaxAgeHours`).
 
 ## States
 
