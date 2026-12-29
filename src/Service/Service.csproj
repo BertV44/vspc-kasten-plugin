@@ -23,6 +23,9 @@
     <PluginInheritsProductVersion>false</PluginInheritsProductVersion>
     <PluginVersion>0.4.0</PluginVersion>
     <PluginUseDb>false</PluginUseDb>
+    <!-- Restore for win-x64 on every build, so packages.lock.json keeps the target that the package build
+         (packaging/build.mjs, -r win-x64) needs. It changes no build output. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <!-- The manifest names /api/v1/service/configuration. The service registers its own parts (Program.cs). -->
     <PluginSupportsConfigurationBackup>true</PluginSupportsConfigurationBackup>
     <!-- The SDK REST conventions (VSPC error body) for the hand-written controllers. No generated API. -->
