@@ -6,6 +6,8 @@ plugin so far.
 Requirements: VSPC 9.4.x. A package built on SDK 9.4 is refused or marked incompatible on another
 VSPC version.
 
+Build the package on Windows and sign it ([development](development.md#build-the-package)).
+
 1. Sign in to the VSPC portal as Portal Administrator.
 2. Open **Configuration**, then **Plugin Library > Catalog**.
 3. Click **Upload Custom Plugin** and select the signed `.nupkg`.
@@ -113,6 +115,25 @@ directory. Delete them by hand if needed.
 
 The clusters are not part of the plugin configuration backup, because the archive would hold the tokens
 in clear text. After a restore, enter the clusters again.
+
+## Upgrade and uninstall
+
+- **Upgrade**: upload the new package the same way. VSPC installs it only when its version is higher
+  than the installed one ([changelog](../CHANGELOG.md)). The clusters and their tokens stay in the
+  plugin data folder (not verified on a server). After the service starts, every cluster shows Not read
+  yet until the first read, 15 seconds later plus the time of the read.
+- **Uninstall** from the Plugin Library (the exact place in the 9.4 portal is not verified). With the
+  data deleted, the SDK empties the `data` folder: the
+  clusters and their tokens. The `dpkeys` and `logs` folders stay (see above). On each cluster, delete
+  the ServiceAccount when it is no longer used:
+
+```bash
+oc delete -f deploy/vspc-kasten-reader.yaml
+```
+
+```bash
+kubectl delete -f deploy/vspc-kasten-reader.yaml
+```
 
 ## Checklist on a VSPC server
 

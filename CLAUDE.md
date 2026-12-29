@@ -41,6 +41,8 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 - Clusters are read by an SDK job into an in-memory cache; pages and the plugin card read the cache.
   Health rules: `docs/health-rules.md`. The plugin card reports plugin problems only, not backup state.
 - No alarms in V1.
+- README names the author: Bertrand Castagnet (BertV44). `mockup/` holds a static mockup and its PNG
+  captures, with illustrative data; it is not the UI and must say so.
 - TLS to clusters: CA saved per cluster (no SDK thumbprint pin), redirects off, GET-only guard.
 - Plugin ID `cd6578cd-c57d-4e27-a492-5acdd8d763bf` (same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF`,
   never change), package ID `VspcKastenPlugin`, plugin name `Kasten K10`, port 33927.
@@ -52,7 +54,7 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 3. Data proof (approved)
 4. Backend (approved)
 5. UI (approved; not run in a portal yet)
-6. Package and documentation
+6. Package and documentation (approved; Windows build, signing and VSPC test pending)
 
 ## Commands
 

@@ -80,6 +80,20 @@ Run it on Windows. `VspcPack` packs the build output of the service as is, so a 
 or Linux has no `VspcKastenPlugin.Service.exe` and cannot run on a Windows VSPC server. The script warns
 when it runs elsewhere.
 
+The script refuses a package that holds a certificate or key file, or whose REST specification
+(`api.json`) has a path outside `/api/v1/kasten/` besides the SDK locale route: VSPC forwards a browser
+call to the service when its path contains a path of the specification.
+
+Check the manifest with the SDK validator (from `sdk-drop/extracted/redist`, through `nuget.config`):
+
+```bash
+dotnet tool install --tool-path .tools Veeam.VSPC.Plugin.Tool --version 9.4.0.37477 --configfile nuget.config
+```
+
+```bash
+.tools/vspc-plugin validate src/Service/plugin.manifest.xml
+```
+
 To sign the package, set `VSPC_SIGN_CERT` to a `.p12` file and `VSPC_SIGN_PASSWORD` to its password.
 `VSPC_SIGN_TIMESTAMPER` optionally sets a timestamp server.
 
@@ -98,6 +112,20 @@ openssl pkcs12 -export -inkey key.pem -in cert.pem -out sign.p12
 ```
 
 Keep the certificate and its password outside the repository.
+
+## Release
+
+1. Raise `PluginVersion` in `src/Service/Service.csproj` and `version` in `src/UI/package.json`, and
+   add the version to `CHANGELOG.md`.
+2. Run the tests: `dotnet test tests/Service.Tests` and, in `src/UI`, `npm run check-types` and
+   `npm test`. With a lab cluster, also run `LiveClusterTests`.
+3. On Windows, build and sign: `node packaging/build.mjs` with `VSPC_SIGN_CERT` and
+   `VSPC_SIGN_PASSWORD` set.
+4. Install it on a lab VSPC and go through the [checklist](installation.md#checklist-on-a-vspc-server).
+5. Tag the commit (`v0.3.0`) and attach the package to a GitHub release.
+
+There is no CI build: the SDK and the UI kit cannot be published, so a public runner cannot build the
+service or the UI.
 
 ## Translations
 

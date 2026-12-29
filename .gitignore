@@ -14,3 +14,6 @@ build/
 
 # Written by the VSPC plugin SDK on the first build, from the csproj properties
 src/Service/plugin.manifest.xml
+
+# Local dotnet tools (vspc-plugin validator)
+.tools/

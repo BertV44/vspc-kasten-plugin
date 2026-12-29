@@ -21,7 +21,7 @@
     <Description>Community plugin, not supported by Veeam. Read-only view of Kasten K10 clusters in Veeam Service Provider Console.</Description>
 
     <PluginInheritsProductVersion>false</PluginInheritsProductVersion>
-    <PluginVersion>0.2.0</PluginVersion>
+    <PluginVersion>0.3.0</PluginVersion>
     <PluginUseDb>false</PluginUseDb>
     <!-- The SDK REST conventions (VSPC error body) for the hand-written controllers. No generated API. -->
     <PluginWebUi>true</PluginWebUi>

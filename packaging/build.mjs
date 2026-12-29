@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
 const ui = join(root, 'src', 'UI');
@@ -40,6 +41,15 @@ const version = /<PluginVersion>([^<]+)<\/PluginVersion>/.exec(readFileSync(join
 const nupkg = join(output, `VspcKastenPlugin.${version}.nupkg`);
 
 const entries = listEntries(nupkg);
+
+// VSPC forwards a browser call to the service when its path contains a path of the REST specification,
+// so the specification must hold the plugin's own routes only (docs/sdk-deviations.md, item 19).
+const specification = JSON.parse(readEntry(nupkg, 'content/any/any/rest-specification/api.json'));
+const unexpected = Object.keys(specification.paths ?? {})
+    .filter(path => !path.startsWith('/api/v1/kasten/') && path !== '/static/locales/{origin}/{lang}/other.json');
+if (unexpected.length) {
+    throw new Error(`Refusing the package: unexpected paths in api.json: ${unexpected.join(', ')}`);
+}
 const forbidden = entries.filter(entry => /_communication\.|\.(p12|pfx|proto|key)$/i.test(entry));
 if (forbidden.length) {
     throw new Error(`Refusing the package: ${forbidden.join(', ')}`);
@@ -57,6 +67,29 @@ if (certificate) {
     console.warn('UNSIGNED package: VSPC refuses unsigned packages by default.');
 }
 console.log(`Package: ${nupkg} (${entries.length} entries)`);
+
+/** The text of one stored or deflated entry of a zip file. */
+function readEntry(file, name) {
+    const zip = readFileSync(file);
+    let offset = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    const count = zip.readUInt16LE(offset + 10);
+    offset = zip.readUInt32LE(offset + 16);
+    for (let i = 0; i < count; i++) {
+        const method = zip.readUInt16LE(offset + 10);
+        const size = zip.readUInt32LE(offset + 20);
+        const nameLength = zip.readUInt16LE(offset + 28);
+        const extraLength = zip.readUInt16LE(offset + 30);
+        const commentLength = zip.readUInt16LE(offset + 32);
+        const local = zip.readUInt32LE(offset + 42);
+        if (zip.toString('utf8', offset + 46, offset + 46 + nameLength) === name) {
+            const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+            const data = zip.subarray(start, start + size);
+            return (method === 8 ? inflateRawSync(data) : data).toString('utf8');
+        }
+        offset += 46 + nameLength + extraLength + commentLength;
+    }
+    throw new Error(`${name} is missing from the package.`);
+}
 
 /** Entry names of a zip file, read from its central directory. */
 function listEntries(file) {

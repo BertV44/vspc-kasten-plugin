@@ -1,0 +1,96 @@
+# User guide
+
+The Kasten K10 plugin shows, in Veeam Service Provider Console, the state of the Kasten K10 clusters
+that the provider operates. It reads the clusters and never changes them. Community plugin, not
+supported by Veeam.
+
+The pictures on this page come from the [mockup](../mockup/README.md): illustrative data, not
+screenshots of VSPC.
+
+## Who sees what
+
+| Role | Clusters page | Add, edit, remove | Details, refresh |
+|---|---|---|---|
+| Portal Administrator | Yes | Yes | Yes |
+| Portal Operator | Yes | No | Yes |
+| Other roles (read-only operator, resellers, companies) | No | No | No |
+
+Open the plugin from its card on the Plugins page of VSPC.
+
+## The Clusters page
+
+![The Clusters page](../mockup/clusters.png)
+
+One row per cluster, the worst health first:
+
+| Column | Meaning |
+|---|---|
+| Health | Healthy, Warning, Critical, or Not read yet ([health rules](health-rules.md)) |
+| Reasons | Why the cluster is not healthy |
+| Kasten version | From the latest Kasten report of the cluster |
+| Policies | The number of policies, and how many are paused |
+| Failed, Completed (24 h) | Run, backup and export actions of the last 24 hours |
+| Token | Valid, expires soon (14 days) or expired, with the expiry date |
+| Last read | When the plugin last read the cluster |
+
+The plugin reads every cluster every 5 minutes, and the page updates itself every minute. **Refresh**
+reads the selected cluster at once. The API address is a hidden column: show it with the column chooser.
+
+## The details of a cluster
+
+![The details panel](../mockup/details.png)
+
+Double-click a row, or select it and click **Details**. The panel shows:
+
+- the reasons of the health, one message each;
+- the address, the namespace, the token and the time of the last read;
+- the Kasten version, the license and the compliance from the latest Kasten report;
+- the actions of the last 24 hours by state, and the failed ones with their error;
+- the policies with their frequency, validation and last run;
+- the location and infrastructure profiles with their validation.
+
+A part that could not be read says why (for example a missing permission), and the rest still shows.
+
+## Add, edit or remove a cluster
+
+![The Add cluster dialog](../mockup/add.png)
+
+Portal Administrator only. Prepare the cluster first ([installation](installation.md#prepare-each-kasten-cluster)):
+a read-only ServiceAccount, its token and the CA of the API server.
+
+- **Name**: shown in the plugin.
+- **API address**: `https://host:port` of the Kubernetes API, with no path.
+- **Kasten namespace**: `kasten-io` unless Kasten runs elsewhere.
+- **Token**: the token of the ServiceAccount `vspc-kasten-reader`. Never a personal or administrator
+  token. Once saved it is never shown again; leave the field as it is to keep it.
+- **CA certificate (PEM)**: the CA that signs the API server certificate. Leave it empty only when the
+  VSPC server already trusts that certificate.
+
+When you change the address or the CA, enter the token again: the plugin never sends a saved token to
+another server or under another trust. **Remove** takes the cluster out of the plugin; nothing changes
+on the cluster.
+
+## Renew a token
+
+The token lasts 90 days. The Token column and the plugin card warn 14 days before it expires. Create a
+new token on the cluster, then **Edit** the cluster and paste it:
+
+```bash
+oc -n kasten-io create token vspc-kasten-reader --duration=2160h
+```
+
+```bash
+kubectl -n kasten-io create token vspc-kasten-reader --duration=2160h
+```
+
+## The plugin card
+
+The card on the Plugins page reports the plugin's own problems, which also raise the VSPC alarm
+"Plugin state": no cluster configured, a cluster that cannot be read, a token that is expired, rejected
+or expiring. A failed backup on a cluster shows on the Clusters page only.
+
+## What the plugin does not do
+
+- It never starts, changes or deletes anything on a cluster: its ServiceAccount can only read.
+- It raises no alarm of its own and sends no e-mail.
+- It reads no Prometheus metrics and no restore point.
