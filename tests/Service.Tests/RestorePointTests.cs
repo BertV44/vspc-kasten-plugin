@@ -1,8 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Veeam.VSPC.Plugin.SDK.Alarms;
+using Veeam.VSPC.Plugin.SDK.Scoping;
+using Veeam.VSPC.Plugin.SDK.Settings;
 using Veeam.VSPC.Plugin.SDK.Testing;
 using VspcKastenPlugin.Controllers;
 using VspcKastenPlugin.Kasten;
@@ -155,6 +159,53 @@ public sealed class RestorePointReadTests(TrustedPluginHost host) : IClassFixtur
         Assert.Contains(HealthReason.ReadIncomplete, detail.Health.Reasons);
         Assert.DoesNotContain(HealthReason.ClusterUnreadable, detail.Health.Reasons);
         Assert.DoesNotContain(HealthReason.RestorePointsStale, detail.Health.Reasons);
+    }
+}
+
+/// <summary>A cancellation in the middle of the per-policy alarms of one pass.</summary>
+public sealed class PolicyAlarmCancellationTests
+{
+    [Fact]
+    public async Task An_alarm_raised_before_a_cancellation_is_still_remembered_so_that_it_can_be_resolved_later()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var clusterId = Guid.NewGuid();
+        var cluster = new KastenCluster { Id = clusterId, Name = "cancelled", Endpoint = "https://api.cancelled.example:6443", Token = "token", TokenSavedAt = now };
+        PolicyStatus Policy(string name) => new(name, "@daily", false, ["backup"], "Success", new ActionRun("Failed", now.AddHours(-1), now.AddHours(-1), "boom"));
+        var status = new ClusterStatus(
+            clusterId, "cancelled", now, TokenExpiry.Describe(cluster, new KastenOptions(), now),
+            new ReportSection(null, false, null),
+            new Section<PolicyStatus>([Policy("first"), Policy("second"), Policy("third")], false, null),
+            new Section<ProfileStatus>([], false, null),
+            [new ActionSummary("run", now.AddHours(-24), new Dictionary<string, int>(), [], false, null)]);
+
+        using var cancellation = new CancellationTokenSource();
+        var reporter = Substitute.For<IPluginAlarmReporter>();
+        var policyCalls = 0;
+        reporter
+            .ActivateAsync(Arg.Any<string>(), ClusterAlarmTemplates.PolicyFailedTemplateId, Arg.Any<string>(), Arg.Any<PluginAlarmSeverity>(),
+                Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                if (++policyCalls == 1)
+                {
+                    return Task.CompletedTask;
+                }
+
+                cancellation.Cancel();
+                return Task.FromException(new OperationCanceledException(cancellation.Token));
+            });
+        var settings = Substitute.For<IPluginSettings<KastenSettings>>();
+        settings.Get(Arg.Any<Guid>()).Returns(new KastenSettings { PerPolicyAlarmsEnabled = true });
+        var cache = new ClusterStatusCache();
+        var alarms = new ClusterAlarms(reporter, cache, settings, Options.Create(new KastenOptions()), TimeProvider.System, NullLogger<ClusterAlarms>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => alarms.ReportAsync(cluster, status, cancellation.Token));
+
+        Assert.Equal(2, policyCalls);
+        var remembered = cache.GetPolicyAlarms(clusterId);
+        Assert.Equal(["first"], remembered.Values);
+        Assert.Equal([ClusterAlarmTemplates.PolicyActivationId(clusterId, "first")], remembered.Keys);
     }
 }
 

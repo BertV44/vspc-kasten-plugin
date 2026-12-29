@@ -76,6 +76,32 @@ describe('ClusterPanel', () => {
         expect(view.getByText('READ_ERROR_FORBIDDEN (HTTP 403)')).toBeInTheDocument();
     });
 
+    it('says so when the details stand on the last recorded read, with its time and version and no sections', async () => {
+        api.getDetail.mockResolvedValue({
+            cluster: detail.cluster,
+            health: detail.health,
+            fromHistory: true,
+            checkedAt: '2026-12-29T09:55:00Z',
+            k10Version: '9.0.13',
+        });
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getAllByText('DETAIL_FROM_HISTORY').length).toBeGreaterThan(0));
+        expect(view.getAllByText('REASON_ACTIONS_FAILED').length).toBeGreaterThan(0);
+        expect(view.getByText('FROM_HISTORY')).toBeInTheDocument();
+        expect(view.getByText('9.0.13')).toBeInTheDocument();
+        expect(view.queryByText('NOT_READ_YET')).not.toBeInTheDocument();
+        expect(view.queryByText('POLICIES')).not.toBeInTheDocument();
+    });
+
+    it('does not say from history for a live read', async () => {
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getAllByText('REASON_ACTIONS_FAILED').length).toBeGreaterThan(0));
+        expect(view.queryByText('DETAIL_FROM_HISTORY')).not.toBeInTheDocument();
+        expect(view.queryByText('FROM_HISTORY')).not.toBeInTheDocument();
+    });
+
     it('shows the linked company in the details, the uid marked unknown, or a dash', async () => {
         api.getDetail.mockResolvedValue({ ...detail, cluster: { ...detail.cluster, companyUid: 'co-1', companyName: 'Acme' } });
         const named = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
@@ -145,6 +171,35 @@ describe('ClusterPanel', () => {
         expect(percent(0.975)).toBe('97.5');
         expect(percent(1)).toBe('100');
         expect(percent(0.9996)).toBe('99.9');
+    });
+
+    // Shares that the floating point product misses by a hair (0.57 * 1000 is 569.99...): never 0.1 less than the exact value.
+    it('does not lose a tenth to floating point error', () => {
+        expect(percent(0.57)).toBe('57');
+        expect(percent(0.29)).toBe('29');
+        expect(percent(0.58)).toBe('58');
+        expect(percent(0.285)).toBe('28.5');
+        expect(percent(0.1 + 0.2)).toBe('30');
+        expect(percent(57 / 100)).toBe('57');
+        expect(percent(0)).toBe('0');
+        expect(percent(0.9999999)).toBe('99.9');
+    });
+
+    it('cuts every ratio of counts to the exact tenth of a percent', () => {
+        const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+        // One assertion for the 45,000 ratios: the list of wrong ones, which also names them on a failure.
+        const wrong: string[] = [];
+        for (let total = 1; total <= 300; total++) {
+            for (let completed = 0; completed <= total; completed++) {
+                // Integer arithmetic only: the share in tenths of a percent, cut down.
+                const exact = Math.floor((completed * 1000) / total);
+                const shown = percent(completed / total);
+                if (shown !== format.format(exact / 10)) {
+                    wrong.push(`${completed}/${total}: ${shown}`);
+                }
+            }
+        }
+        expect(wrong).toEqual([]);
     });
 
     it('draws a day of the trend', () => {

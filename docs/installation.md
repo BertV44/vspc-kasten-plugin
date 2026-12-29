@@ -89,7 +89,7 @@ The page calls these routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763b
 |---|---|---|
 | `GET /api/v1/kasten/clusters` | Administrator, Operator | The clusters, without tokens |
 | `GET /api/v1/kasten/overview` | Administrator, Operator | Each cluster with its health from the last read ([health rules](health-rules.md)) |
-| `GET /api/v1/kasten/clusters/{id}/status` | Administrator, Operator | The last read of a cluster, in detail |
+| `GET /api/v1/kasten/clusters/{id}/status` | Administrator, Operator | The last read of a cluster, in detail. Right after the service starts, the last recorded read (`fromHistory`, no details) until the first read |
 | `GET /api/v1/kasten/clusters/{id}/history?days=7\|30` | Administrator, Operator | The daily trend of a cluster from the recorded reads ([health rules](health-rules.md#history-and-trends)). Reads no cluster |
 | `POST /api/v1/kasten/clusters/{id}/refresh` | Administrator, Operator | Reads the cluster now. Changes nothing on the cluster |
 | `POST /api/v1/kasten/clusters` | Administrator | Adds a cluster |
@@ -186,7 +186,7 @@ token, and Save: the next read (or Refresh) gives its state. Not verified on a V
 - **Upgrade**: upload the new package the same way. VSPC installs it only when its version is higher
   than the installed one ([changelog](../CHANGELOG.md)). The clusters and their tokens stay in the
   plugin data folder, with the read history. After the service starts, every cluster shows its last
-  recorded read marked "from history" until the first read, 15 seconds later plus the time of the read
+  recorded read marked "from history" (in the list and in the details) until the first read, 15 seconds later plus the time of the read
   (Not read yet when there is no history).
 - **Uninstall** from the Plugin Library. With the
   data deleted, the SDK empties the `data` folder: the
@@ -227,9 +227,16 @@ Record the result of each check, with the VSPC version.
 | Plugin card with a cluster that cannot be read | Configuration failed, the cluster named, and its alarm |
 | Alarm tab with a Critical cluster | Kasten cluster health, severity Error, object the cluster, reasons in the description |
 | Refresh after the cluster is fixed, or Remove | The alarm is resolved |
-| `GET /api/v1/kasten/session` (hosting check) | The same role over gRPC and over REST |
+| `GET /api/v1/kasten/session` (hosting check, see below) | The same role over gRPC and over REST |
 | UI language | English, French when the browser or the portal is in French |
 | Log download from the portal | ZIP file |
+
+`GET /api/v1/kasten/session` is not used by the pages. It is the hosting check of the plugin: it answers with
+the role of the caller as the SDK resolved it over gRPC, the user name, and the role read for the same user
+over the VSPC REST API with the plugin API key (`rest.answered` false when REST did not answer). It reads and
+changes nothing else, and is open to the Portal Administrator and the Portal Operator like the other routes.
+Use it to check that the portal reaches the service and that both channels work, and for the security
+check below.
 
 **Security check, required.** Without signing in, send a request to
 `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763bf/api/v1/kasten/session` on the portal with a forged

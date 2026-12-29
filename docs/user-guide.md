@@ -47,7 +47,9 @@ reads the selected cluster at once. The API address is a hidden column: show it 
 Double-click a row, or select it and click **Details**. The panel shows:
 
 - the reasons of the health, one message each;
-- the address, the namespace, the token and the time of the last read;
+- the address, the namespace, the token and the time of the last read (right after the service starts, the
+  last recorded read, marked "from history", with a note: it has the health, the time and the Kasten version
+  only, and the sections below appear after the first read or a **Refresh**);
 - the Kasten version, the license and the compliance from the latest Kasten report;
 - the actions of the last 24 hours by state, and the failed ones with their error;
 - the policies with their frequency, validation and last run;
@@ -71,7 +73,8 @@ The **Trends** section at the bottom of the panel shows how the cluster did over
 
 The success rate over the period is completed divided by completed plus failed, from the daily peaks.
 It is an approximation, and it is not shown when nothing was counted. A day without a read shows dashes.
-The history is kept 30 days in the plugin data folder, starts when the plugin first reads the cluster,
+If the history file cannot be read, the section shows a load error and the rest of the panel stays.
+The history is kept 30 days by default (`Kasten:HistoryDays`, used within 30 to 365) in the plugin data folder, starts when the plugin first reads the cluster,
 and is emptied by a purge of the plugin data and when the cluster is removed. The table uses no chart,
 because no chart of the UI kit was checked on a VSPC page for a time series.
 

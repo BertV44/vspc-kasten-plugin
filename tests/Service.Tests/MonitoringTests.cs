@@ -281,8 +281,10 @@ public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<Trus
         At(trend, "from");
         At(trend, "to");
         Assert.Equal(9d / 10d, At(trend, "successRate").GetDouble(), 6);
-        var today = At(trend, "series").EnumerateArray().Last();
-        Assert.Equal(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"), At(today, "date").GetString());
+        // The day of the read itself, not "today": a test that crosses UTC midnight between the refresh and this request
+        // would otherwise compare with an empty new day.
+        var readDay = At(status, "checkedAt").GetDateTimeOffset().UtcDateTime.ToString("yyyy-MM-dd");
+        var today = At(trend, "series").EnumerateArray().Single(day => At(day, "date").GetString() == readDay);
         Assert.Equal(("Critical", 1, 9), (At(today, "worst").GetString(), At(today, "failed").GetInt32(), At(today, "completed").GetInt32()));
         Assert.False(At(trend, "series").EnumerateArray().First().TryGetProperty("worst", out _));
     }

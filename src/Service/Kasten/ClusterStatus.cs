@@ -129,5 +129,16 @@ public sealed record ClusterOverview(
     string? CompanyName = null,
     bool CompanyUnknown = false);
 
-/// <param name="Status">The last read of the cluster, with its health; null before the first read.</param>
-public sealed record ClusterDetail(ClusterSummary Cluster, ClusterHealth Health, ClusterStatus? Status);
+/// <param name="Status">The last read of the cluster, with its health; null before the first read, and null when the
+/// detail stands on the history (<paramref name="FromHistory"/>), which keeps counts only, not the details.</param>
+/// <param name="FromHistory">True when the service has not read the cluster since it started and the health is that of
+/// the last recorded read, as in <see cref="ClusterOverview.FromHistory"/>. No alarm uses such a detail.</param>
+/// <param name="CheckedAt">When the recorded read was made; set only with <paramref name="FromHistory"/> (a live read carries it in <c>Status</c>).</param>
+/// <param name="K10Version">The Kasten version of the recorded read; set only with <paramref name="FromHistory"/>.</param>
+public sealed record ClusterDetail(
+    ClusterSummary Cluster,
+    ClusterHealth Health,
+    ClusterStatus? Status,
+    bool FromHistory = false,
+    DateTimeOffset? CheckedAt = null,
+    string? K10Version = null);

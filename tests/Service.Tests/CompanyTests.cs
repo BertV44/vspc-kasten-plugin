@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Veeam.AC.REST.Client.Models;
@@ -105,6 +107,27 @@ public sealed class ClusterCompanyTests(TrustedPluginHost host) : IClassFixture<
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null) =>
         await host.SendAsync(method, path, PluginTestUsers.ProviderAdmin, body);
+
+    /// <summary>
+    /// A token that no other cluster of this host has, so that a gated fake cluster can tell the read under test from the read
+    /// of an older cluster whose stopped server had the same port.
+    /// </summary>
+    private static string UniqueToken(DateTimeOffset now) => KastenSamples.Token(now.AddDays(60).AddSeconds(Random.Shared.Next(1, 86_400)));
+
+    /// <summary>
+    /// Completes the task when a request with <paramref name="token"/> reaches the fake cluster. The job reads every cluster of
+    /// this host before or beside the one under test, which can take seconds on a busy machine: the race tests wait for this
+    /// signal, not for a fixed time. The 60 seconds only stop a broken test from hanging.
+    /// </summary>
+    private static void SignalRead(HttpContext context, string token, TaskCompletionSource started)
+    {
+        if (context.Request.Headers.Authorization.ToString() == $"Bearer {token}")
+        {
+            started.TrySetResult();
+        }
+    }
+
+    private static Task ReadStartedAsync(TaskCompletionSource started) => started.Task.WaitAsync(TimeSpan.FromSeconds(60));
 
     [Fact]
     public async Task A_cluster_linked_to_a_company_shows_its_name_and_is_audited_under_the_company()
@@ -277,13 +300,16 @@ public sealed class ClusterCompanyTests(TrustedPluginHost host) : IClassFixture<
     {
         var now = DateTimeOffset.UtcNow;
         host.Return(false, CompanyFakes.Company(Acme, "Acme"), CompanyFakes.Company(Beta, "Beta"));
+        var token = UniqueToken(now);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource();
         await using var kubernetes = await FakeKubernetes.StartAsync(TestPki.Shared.Server, async context =>
         {
+            SignalRead(context, token, started);
             await gate.Task;
             await KastenSamples.Cluster(now)(context);
         });
-        var added = await host.CreateAsync(new ClusterInput($"race-{throughRefresh}", kubernetes.Endpoint(), null, KastenSamples.Token(now.AddDays(60)), TestPki.Shared.CaPem, Acme));
+        var added = await host.CreateAsync(new ClusterInput($"race-{throughRefresh}", kubernetes.Endpoint(), null, token, TestPki.Shared.CaPem, Acme));
         var activationId = ClusterAlarmTemplates.ActivationId(added.Id);
 
         // The read starts with Acme and blocks inside the cluster.
@@ -291,12 +317,7 @@ public sealed class ClusterCompanyTests(TrustedPluginHost host) : IClassFixture<
         var read = throughRefresh
             ? Task.Run(async () => { using var response = await host.SendAsync(HttpMethod.Post, $"{Api.Clusters}/{added.Id}/refresh", PluginTestUsers.ProviderAdmin); })
             : Task.Run(() => scope.ServiceProvider.GetRequiredService<ClusterStatusJob>().RunAsync(CancellationToken.None));
-        for (var i = 0; i < 100 && kubernetes.Requests.IsEmpty; i++)
-        {
-            await Task.Delay(50);
-        }
-
-        Assert.False(kubernetes.Requests.IsEmpty);
+        await ReadStartedAsync(started);
 
         // An administrator links the cluster to Beta while the read is in flight, then the read completes.
         host.Alarms.ClearReceivedCalls();
@@ -313,6 +334,95 @@ public sealed class ClusterCompanyTests(TrustedPluginHost host) : IClassFixture<
         await host.Alarms.Received().ActivateAsync(
             activationId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<PluginAlarmSeverity>(),
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Beta.ToString(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
+
+        // The cluster points at a server that is about to stop: do not leave it for the later job passes of this host.
+        using (await SendAsync(HttpMethod.Delete, $"{Api.Clusters}/{added.Id}"))
+        {
+        }
+    }
+
+    /// <summary>
+    /// The read target is the address, the Kasten namespace, the CA and the token (KastenCluster.IsSameReadTarget): a read that
+    /// finishes after one of them was saved is stale. It must not fill the cache, add a history row or raise an alarm,
+    /// and Refresh answers with the saved cluster and no status.
+    /// </summary>
+    [Theory]
+    [InlineData("address", false)]
+    [InlineData("address", true)]
+    [InlineData("namespace", false)]
+    [InlineData("namespace", true)]
+    [InlineData("token", false)]
+    [InlineData("token", true)]
+    public async Task A_read_that_finishes_after_the_address_namespace_or_token_changed_is_dropped(string changed, bool throughRefresh)
+    {
+        var now = DateTimeOffset.UtcNow;
+        host.Return(false, CompanyFakes.Company(Acme, "Acme"));
+        var token = UniqueToken(now);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource();
+        await using var kubernetes = await FakeKubernetes.StartAsync(TestPki.Shared.Server, async context =>
+        {
+            SignalRead(context, token, started);
+            await gate.Task;
+            await KastenSamples.Cluster(now)(context);
+        });
+        await using var elsewhere = await FakeKubernetes.StartAsync(TestPki.Shared.Server, KastenSamples.Cluster(now));
+        var name = $"race-{changed}-{throughRefresh}";
+        var added = await host.CreateAsync(new ClusterInput(name, kubernetes.Endpoint(), null, token, TestPki.Shared.CaPem, Acme));
+        var cache = host.Services.GetRequiredService<ClusterStatusCache>();
+
+        using var scope = host.Services.CreateScope();
+        var read = throughRefresh
+            ? Task.Run(async () =>
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, $"{Api.Clusters}/{added.Id}/refresh", PluginTestUsers.ProviderAdmin);
+                return (ClusterDetail?)await response.ReadAsync<ClusterDetail>();
+            })
+            : Task.Run(async () =>
+            {
+                await scope.ServiceProvider.GetRequiredService<ClusterStatusJob>().RunAsync(CancellationToken.None);
+                return (ClusterDetail?)null;
+            });
+        await ReadStartedAsync(started);
+
+        // An administrator saves the change while the read is in flight, then the read completes. Only the field under
+        // test differs from what the read used; a new address or token needs the token again (ClustersController.Update).
+        var edit = new ClusterInput(name, kubernetes.Endpoint(), null, null, TestPki.Shared.CaPem, Acme);
+        edit = changed switch
+        {
+            "address" => edit with { Endpoint = elsewhere.Endpoint(), Token = token },
+            "namespace" => edit with { KastenNamespace = "kasten-other" },
+            _ => edit with { Token = KastenSamples.Token(now.AddDays(61)) },
+        };
+        using (var update = await SendAsync(HttpMethod.Put, $"{Api.Clusters}/{added.Id}", edit))
+        {
+            Assert.True(update.IsSuccessStatusCode);
+        }
+
+        host.Alarms.ClearReceivedCalls();
+        gate.SetResult();
+        var detail = await read;
+
+        Assert.Null(cache.Get(added.Id));
+        if (throughRefresh)
+        {
+            Assert.Null(detail!.Status);
+            Assert.Equal(HealthState.Unknown, detail.Health.State);
+        }
+
+        await using (var db = await host.Services.GetRequiredService<IDbContextFactory<ReadHistoryDbContext>>().CreateDbContextAsync())
+        {
+            Assert.False(await db.Reads.AnyAsync(row => row.ClusterId == added.Id));
+        }
+
+        await host.Alarms.DidNotReceive().ActivateAsync(
+            ClusterAlarmTemplates.ActivationId(added.Id), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<PluginAlarmSeverity>(),
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
+
+        // The cluster points at servers that are about to stop: do not leave it for the later job passes of this host.
+        using (await SendAsync(HttpMethod.Delete, $"{Api.Clusters}/{added.Id}"))
+        {
+        }
     }
 
     [Fact]
@@ -320,20 +430,20 @@ public sealed class ClusterCompanyTests(TrustedPluginHost host) : IClassFixture<
     {
         var now = DateTimeOffset.UtcNow;
         host.Return(false, CompanyFakes.Company(Acme, "Acme"));
+        var token = UniqueToken(now);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource();
         await using var kubernetes = await FakeKubernetes.StartAsync(TestPki.Shared.Server, async context =>
         {
+            SignalRead(context, token, started);
             await gate.Task;
             await KastenSamples.Cluster(now)(context);
         });
-        var added = await host.CreateAsync(new ClusterInput("race-removed", kubernetes.Endpoint(), null, KastenSamples.Token(now.AddDays(60)), TestPki.Shared.CaPem, Acme));
+        var added = await host.CreateAsync(new ClusterInput("race-removed", kubernetes.Endpoint(), null, token, TestPki.Shared.CaPem, Acme));
         var cache = host.Services.GetRequiredService<ClusterStatusCache>();
         using var scope = host.Services.CreateScope();
         var read = Task.Run(() => scope.ServiceProvider.GetRequiredService<ClusterStatusJob>().RunAsync(CancellationToken.None));
-        for (var i = 0; i < 100 && kubernetes.Requests.IsEmpty; i++)
-        {
-            await Task.Delay(50);
-        }
+        await ReadStartedAsync(started);
 
         using (await SendAsync(HttpMethod.Delete, $"{Api.Clusters}/{added.Id}"))
         {

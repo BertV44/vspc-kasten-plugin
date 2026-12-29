@@ -143,17 +143,30 @@ skipped counts of the run, backup and export actions in the window, the number o
 policies, the Kasten version, and whether a part of the read had an error. It holds no token, no policy
 or application name and no error text. A kind of action that could not be read has no count (not 0).
 
-- **Retention**: `Kasten:HistoryDays`, 30 by default. The job deletes older rows after its reads. A
-  cluster removed from the plugin loses its rows at once, and the job also deletes the rows of any
-  cluster that is no longer configured.
+- **Retention**: `Kasten:HistoryDays`, 30 by default. The job deletes older rows after its reads. The
+  value is used within 30 to 365 days (`KastenOptions.EffectiveHistoryDays`): a smaller value is raised
+  to 30, so that the 30-day trend is never shorter than asked without saying so, and a larger one is cut
+  to 365. The trend has no `availableDays` field: a cluster read for less than the period shows empty
+  days (`reads` 0). A cluster removed from the plugin loses its rows at once, and the job also deletes
+  the rows of any cluster that is no longer configured.
 - **After a restart**: until the first read fills the cache, the overview shows the last recorded read of
   each cluster with its health, and marks it `fromHistory` (the page adds "from history" to Last read,
   and the time is the time of that read). Such a row never raises or resolves an alarm and never feeds the
-  plugin card, which still sees a cluster that was not read as having no reasons. The details panel
-  (`/status`) does not use the history: it says "not read yet" until the first read.
+  plugin card, which still sees a cluster that was not read as having no reasons. The details
+  (`/status`) fall back the same way: the answer has `fromHistory` true, the recorded `health`,
+  `checkedAt` and `k10Version`, and no `status`, because the history keeps counts only (no policy, profile
+  or restore point list). The panel shows "from history" and a note. Without any recorded read, the
+  details say "not read yet" as before. An edit of a cluster empties its cache entry, so until the next
+  read the overview and the details show the last row recorded before the edit.
 - **Outside the backup**: the file is not a plugin configuration part and not in the VSPC backup. A purge
   of the plugin data empties it, and the next reads fill it again. Trends start from nothing.
-- **A history error never fails a read**: it is logged, the page shows the live read.
+- **A history error never fails a read**: it is logged, the page shows the live read. The trend route
+  is the one exception: it exists to return the history, so a history file that cannot be read gives a
+  `503` in the VSPC error body (`PluginConnectionException`, per the SDK error table) and an error in the
+  service log, not an empty trend and not an unclassified `500`.
+- **Indexes**: the trend and the latest read use the index on cluster id and read time, and the prune uses
+  the index on read time. A test reads `EXPLAIN QUERY PLAN` for each, so that a dropped index fails a
+  test (the SDK "scale test" advice).
 
 `GET /api/v1/kasten/clusters/{id}/history?days=7` (or `30`) gives the trend of the cluster over the last 7
 or 30 UTC days, today included, one entry per day, oldest first:

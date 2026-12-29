@@ -172,7 +172,10 @@ public sealed class ClusterAlarms(
                     objectName: $"{clusterName}/{policy.Name}",
                     objectType: ClusterAlarmTemplates.PolicyObjectType,
                     ct: ct);
+                // Recorded at once, inside the lock of the caller: a cancellation later in the loop must not lose an alarm
+                // that VSPC already has. A copy, so that readers of the cache never see the dictionary change.
                 current[activationId] = policy.Name;
+                cache.SetPolicyAlarms(cluster.Id, new Dictionary<string, string>(current, StringComparer.Ordinal));
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
@@ -185,10 +188,7 @@ public sealed class ClusterAlarms(
             var failing = failed.Select(policy => ClusterAlarmTemplates.PolicyActivationId(cluster.Id, policy.Name)).ToHashSet(StringComparer.Ordinal);
             var recovered = known.Keys.Where(id => !failing.Contains(id)).ToList();
             await ResolvePolicyAlarmsAsync(cluster.Id, current, recovered, ResourcesTemplates.PolicyAlarmResolved.Format(cluster: clusterName), ct);
-            return;
         }
-
-        cache.SetPolicyAlarms(cluster.Id, current);
     }
 
     /// <summary>

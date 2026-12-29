@@ -45,6 +45,9 @@ export default defineConfig(({ mode }) => ({
         environment: 'node',
         include: ['test/**/*.test.ts', 'test/**/*.test.tsx'],
         setupFiles: ['test/setup.ts'],
+        // waitFor may wait 5 s (test/setup.ts), and a test has several: the default 5 s test budget would cut a test short on a
+        // busy machine before its own wait gives a clear error. A broken test still stops after 30 s.
+        testTimeout: 30_000,
         // The UI kit ships ESM that imports CSS: Vitest has to transform it.
         server: { deps: { inline: ['@veeam', '@veeam-vspc'] } },
     },

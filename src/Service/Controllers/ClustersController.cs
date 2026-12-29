@@ -65,12 +65,27 @@ public sealed class ClustersController(
     public Task<IReadOnlyList<ClusterOverview>> Overview(CancellationToken cancellationToken) =>
         overviews.ListAsync(OwnerUid, cancellationToken);
 
-    /// <summary>The last read of a cluster. Reads no cluster.</summary>
+    /// <summary>
+    /// The last read of a cluster. Reads no cluster. Until the service has read the cluster since it started, the last
+    /// recorded read stands in (<see cref="ClusterDetail.FromHistory"/>, health and counts only, as in the overview).
+    /// </summary>
     [HttpGet("{id:guid}/status")]
     public async Task<ActionResult<ClusterDetail>> Status(Guid id, CancellationToken cancellationToken)
     {
         var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
-        return cluster is null ? NotFoundError() : Detail(cluster, cache.Get(id), await CompaniesOfAsync([cluster], cancellationToken));
+        if (cluster is null)
+        {
+            return NotFoundError();
+        }
+
+        var list = await CompaniesOfAsync([cluster], cancellationToken);
+        var status = cache.Get(id);
+        if (status is null && (await history.LatestAsync([id], cancellationToken)).TryGetValue(id, out var read))
+        {
+            return new ClusterDetail(Summarize(cluster, list), new ClusterHealth(read.Health, read.Reasons), null, true, read.ReadAt, read.K10Version);
+        }
+
+        return Detail(cluster, status, list);
     }
 
     /// <summary>The daily trend of a cluster from the recorded reads: <c>days</c> is 7 or 30. Reads no cluster.</summary>

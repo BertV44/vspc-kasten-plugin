@@ -177,6 +177,12 @@ export interface ClusterDetail {
     cluster: ClusterSummary;
     health: ClusterHealth;
     status?: ClusterStatus | null;
+    /** True when the service has not read the cluster since it started: the health is that of the last recorded read, and there is no status. */
+    fromHistory?: boolean;
+    /** When the recorded read was made. Only with fromHistory; a live read carries it in status. */
+    checkedAt?: string | null;
+    /** The Kasten version of the recorded read. Only with fromHistory. */
+    k10Version?: string | null;
 }
 
 export interface HistoryDay {

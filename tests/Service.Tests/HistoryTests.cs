@@ -1,10 +1,13 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Endpoints;
 using Veeam.VSPC.Plugin.SDK.Testing;
+using Veeam.VSPC.Plugin.SDK.WebUi.Errors;
 using VspcKastenPlugin.Controllers;
 using VspcKastenPlugin.Kasten;
 using Xunit;
@@ -66,6 +69,46 @@ public sealed class ReadTrendTests
         Assert.Null(ReadTrend.Build(Id, 30, Now, []).SuccessRate);
         Assert.Null(ReadTrend.Build(Id, 30, Now, [Point(0, 1, HealthState.Critical, null, null)]).SuccessRate);
         Assert.Equal(30, ReadTrend.Build(Id, 30, Now, []).Series.Count);
+    }
+}
+
+public sealed class HistoryRetentionTests
+{
+    [Theory]
+    [InlineData(-5, 30)]
+    [InlineData(0, 30)]
+    [InlineData(1, 30)]
+    [InlineData(29, 30)]
+    [InlineData(30, 30)]
+    [InlineData(90, 90)]
+    [InlineData(365, 365)]
+    [InlineData(366, 365)]
+    [InlineData(int.MaxValue, 365)]
+    public void The_retention_is_kept_between_30_and_365_days(int configured, int expected) =>
+        Assert.Equal(expected, new KastenOptions { HistoryDays = configured }.EffectiveHistoryDays);
+
+    [Fact]
+    public async Task A_trend_that_cannot_read_the_history_file_fails_with_a_connection_error_and_not_an_empty_trend()
+    {
+        var contexts = Substitute.For<IDbContextFactory<ReadHistoryDbContext>>();
+        contexts.CreateDbContextAsync(Arg.Any<CancellationToken>()).Returns<Task<ReadHistoryDbContext>>(_ => throw new InvalidOperationException("database disk image is malformed"));
+        var store = new ReadHistoryStore(contexts, Options.Create(new KastenOptions()), TimeProvider.System, NullLogger<ReadHistoryStore>.Instance);
+
+        var error = await Assert.ThrowsAsync<PluginConnectionException>(() => store.TrendAsync(Guid.NewGuid(), 7, CancellationToken.None));
+
+        Assert.IsType<InvalidOperationException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task A_cancelled_trend_stays_a_cancellation()
+    {
+        var contexts = Substitute.For<IDbContextFactory<ReadHistoryDbContext>>();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        contexts.CreateDbContextAsync(Arg.Any<CancellationToken>()).Returns<Task<ReadHistoryDbContext>>(_ => throw new OperationCanceledException(cancelled.Token));
+        var store = new ReadHistoryStore(contexts, Options.Create(new KastenOptions()), TimeProvider.System, NullLogger<ReadHistoryStore>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.TrendAsync(Guid.NewGuid(), 7, cancelled.Token));
     }
 }
 
@@ -177,6 +220,21 @@ public sealed class HistoryTests(TrustedPluginHost host) : IClassFixture<Trusted
     }
 
     [Fact]
+    public async Task A_retention_below_30_days_still_keeps_30_days_of_reads()
+    {
+        var cluster = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        await AddAsync(cluster, now.AddDays(-29));
+        await AddAsync(cluster, now.AddDays(-31));
+        var store = new ReadHistoryStore(Contexts, Options.Create(new KastenOptions { HistoryDays = 7 }), TimeProvider.System, NullLogger<ReadHistoryStore>.Instance);
+
+        await store.PruneAsync(CancellationToken.None);
+
+        var kept = Assert.Single(await RowsAsync(cluster));
+        Assert.True(kept.ReadAt > now.AddDays(-30));
+    }
+
+    [Fact]
     public async Task Removing_a_cluster_deletes_its_rows_and_only_its_rows()
     {
         var (removed, first) = await NewClusterAsync("history-removed");
@@ -228,6 +286,49 @@ public sealed class HistoryTests(TrustedPluginHost host) : IClassFixture<Trusted
         await host.StatusAsync(cluster.Id);
         using var again = await host.SendAsync(HttpMethod.Get, Api.Overview, TrustedPluginHost.ProviderOperator);
         Assert.False((await again.ReadAsync<List<ClusterOverview>>()).Single(overview => overview.Id == cluster.Id).FromHistory);
+    }
+
+    [Fact]
+    public async Task The_details_fall_back_to_the_history_when_the_cache_is_empty_and_raise_no_alarm()
+    {
+        var (cluster, fake) = await NewClusterAsync("history-details");
+        await using var _ = fake;
+        var live = await host.StatusAsync(cluster.Id);
+        host.Services.GetRequiredService<ClusterStatusCache>().Remove(cluster.Id);
+        host.Alarms.ClearReceivedCalls();
+
+        using var response = await host.SendAsync(HttpMethod.Get, $"{Api.Clusters}/{cluster.Id}/status", TrustedPluginHost.ProviderOperator);
+        var detail = await response.ReadAsync<ClusterDetail>();
+
+        Assert.True(detail.FromHistory);
+        Assert.Null(detail.Status);
+        Assert.Equal(live.CheckedAt, detail.CheckedAt!.Value, TimeSpan.FromSeconds(1));
+        Assert.Equal("9.0.13", detail.K10Version);
+        Assert.Equal(HealthState.Critical, detail.Health.State);
+        Assert.Equal([HealthReason.ActionsFailed, HealthReason.ProfileInvalid], detail.Health.Reasons);
+        Assert.Equal(cluster.Id, detail.Cluster.Id);
+        Assert.Empty(host.Alarms.ReceivedCalls());
+
+        // A read puts the cache back: the details are live again, with the full status.
+        await host.StatusAsync(cluster.Id);
+        using var again = await host.SendAsync(HttpMethod.Get, $"{Api.Clusters}/{cluster.Id}/status", TrustedPluginHost.ProviderOperator);
+        var liveDetail = await again.ReadAsync<ClusterDetail>();
+        Assert.False(liveDetail.FromHistory);
+        Assert.NotNull(liveDetail.Status);
+        Assert.Null(liveDetail.CheckedAt);
+    }
+
+    [Fact]
+    public async Task The_details_of_a_cluster_with_no_history_and_no_read_have_no_status_and_are_not_from_history()
+    {
+        var created = await host.CreateAsync(new ClusterInput("history-details-none", "https://api.history-details-none.example:6443", null, "token", null));
+
+        using var response = await host.SendAsync(HttpMethod.Get, $"{Api.Clusters}/{created.Id}/status", TrustedPluginHost.ProviderOperator);
+        var detail = await response.ReadAsync<ClusterDetail>();
+
+        Assert.Equal((HealthState.Unknown, false), (detail.Health.State, detail.FromHistory));
+        Assert.Null(detail.Status);
+        Assert.Null(detail.CheckedAt);
     }
 
     [Fact]
@@ -377,5 +478,127 @@ public sealed class HistoryRouteTests(TrustedPluginHost host) : IClassFixture<Tr
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(404, (await response.ReadErrorAsync()).Code);
+    }
+
+    /// <summary>
+    /// The history file is released (as in the SDK purge) and replaced by bytes that are not a database; a new connection
+    /// then fails on its first statement. The file is deleted and restored afterwards, which empties the history of this host.
+    /// </summary>
+    [Fact]
+    public async Task A_history_that_cannot_be_used_is_a_503_in_the_VSPC_error_body_and_the_service_recovers()
+    {
+        var cluster = await host.CreateAsync(new ClusterInput("trend-broken", "https://api.trend-broken.example:6443", null, "token", null));
+        var owners = host.Services.GetServices<IPluginLocalDataOwner>().ToList();
+        foreach (var owner in owners)
+        {
+            await owner.ReleaseLocalDataAsync(CancellationToken.None);
+        }
+
+        try
+        {
+            foreach (var file in Directory.GetFiles(host.DataRoot, ReadHistoryDbContext.FileName + "*", SearchOption.AllDirectories))
+            {
+                await File.WriteAllBytesAsync(file, System.Text.Encoding.ASCII.GetBytes(new string('x', 4096)));
+            }
+
+            using var response = await host.SendAsync(HttpMethod.Get, HistoryPath(cluster.Id, "7"), PluginTestUsers.ProviderAdmin);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Equal(503, (await response.ReadErrorAsync()).Code);
+        }
+        finally
+        {
+            // The failed request left a pooled connection on the bad file.
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            foreach (var file in Directory.GetFiles(host.DataRoot, ReadHistoryDbContext.FileName + "*", SearchOption.AllDirectories))
+            {
+                File.Delete(file);
+            }
+
+            foreach (var owner in owners)
+            {
+                await owner.RestoreLocalDataAsync(CancellationToken.None);
+            }
+        }
+
+        using var recovered = await host.SendAsync(HttpMethod.Get, HistoryPath(cluster.Id, "7"), PluginTestUsers.ProviderAdmin);
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+    }
+}
+
+/// <summary>
+/// The history queries read through an index, and no query sorts in memory (docs/dotnet/service.md "Indexes" and
+/// docs/dotnet/testing.md "The scale test" of the SDK). The plan notices a dropped index at once, where a time budget
+/// would only notice it on a large file.
+/// </summary>
+[Collection(PluginHostCollection.Name)]
+public sealed class HistoryIndexTests(TrustedPluginHost host) : IClassFixture<TrustedPluginHost>
+{
+    private IDbContextFactory<ReadHistoryDbContext> Contexts => host.Services.GetRequiredService<IDbContextFactory<ReadHistoryDbContext>>();
+
+    /// <summary>
+    /// The <c>detail</c> column of EXPLAIN QUERY PLAN for the SQL EF Core generates for the query. <c>ToQueryString</c>
+    /// writes the parameters as <c>.param set @name value</c> lines, which are bound here.
+    /// </summary>
+    private static async Task<string> PlanAsync(ReadHistoryDbContext db, string queryString)
+    {
+        var connection = db.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        var sql = new List<string>();
+        foreach (var line in queryString.Split('\n').Select(line => line.TrimEnd('\r')))
+        {
+            if (line.StartsWith(".param set ", StringComparison.Ordinal))
+            {
+                var parts = line[".param set ".Length..].Split(' ', 2);
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = parts[0];
+                parameter.Value = parts[1].Trim('\'');
+                command.Parameters.Add(parameter);
+            }
+            else
+            {
+                sql.Add(line);
+            }
+        }
+
+        command.CommandText = "EXPLAIN QUERY PLAN " + string.Join('\n', sql);
+        var details = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            details.Add(reader.GetString(3));
+        }
+
+        return string.Join(" | ", details);
+    }
+
+    private static void AssertIndexed(string plan, string index)
+    {
+        Assert.Contains("SEARCH", plan);
+        Assert.Contains(index, plan);
+        Assert.DoesNotContain("SCAN", plan);
+        Assert.DoesNotContain("TEMP B-TREE", plan);
+    }
+
+    [Fact]
+    public async Task The_trend_the_latest_read_and_the_prune_use_an_index_and_never_sort_in_memory()
+    {
+        await using var db = await Contexts.CreateDbContextAsync();
+        await db.Database.OpenConnectionAsync();
+        var now = DateTimeOffset.UtcNow;
+
+        AssertIndexed(
+            await PlanAsync(db, ReadHistoryStore.TrendQuery(db, Guid.NewGuid(), now.AddDays(-29)).ToQueryString()),
+            "IX_Reads_ClusterId_ReadAt_Id");
+        AssertIndexed(
+            await PlanAsync(db, ReadHistoryStore.LatestQuery(db, Guid.NewGuid()).ToQueryString()),
+            "IX_Reads_ClusterId_ReadAt_Id");
+        AssertIndexed(
+            await PlanAsync(db, ReadHistoryStore.OlderThanQuery(db, now.AddDays(-30)).ToQueryString()),
+            "IX_Reads_ReadAt_Id");
+
+        // The prune runs the same predicate as a DELETE.
+        var delete = await PlanAsync(db, ".param set @cutoff '2026-01-01 00:00:00'\nDELETE FROM \"Reads\" WHERE \"ReadAt\" < @cutoff");
+        AssertIndexed(delete, "IX_Reads_ReadAt_Id");
     }
 }

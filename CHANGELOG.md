@@ -3,6 +3,39 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
+## 0.5.1 (unreleased)
+
+Hardening from independent reviews. No new feature, no new dependency, no new database migration.
+
+- History trend route: a history file that cannot be read now gives a `503` in the VSPC error body (the
+  SDK maps `PluginConnectionException` to it) and an error in the service log, instead of an unclassified
+  `500`. A cancelled request stays a cancellation. The other history calls still never fail a read.
+- Retention: `Kasten:HistoryDays` is used within 30 to 365 (`KastenOptions.EffectiveHistoryDays`). A
+  smaller value is raised to 30, so that the 30-day trend is never silently shorter than asked, and a
+  larger one is cut to 365. Decision: the value is raised, not refused, and the trend has no
+  `availableDays` field. Documented in `docs/health-rules.md`.
+- Details of a cluster after a restart: `GET /api/v1/kasten/clusters/{id}/status` falls back to the last
+  recorded read, as the overview does, until the first read. The answer has `fromHistory` true, the
+  recorded health, `checkedAt` and `k10Version`, and no `status` (the history keeps counts only). No alarm
+  uses it. The panel says "from history" and explains that Refresh reads the cluster. New fields of
+  `ClusterDetail`: `fromHistory`, `checkedAt`, `k10Version` (only with `fromHistory`).
+- Per-policy alarms: each alarm raised in a pass is remembered right after VSPC accepted it, so that a
+  cancellation in the middle of the loop (service stop) no longer loses the ones already raised, which
+  could then not be resolved later.
+- Success rate in the trend: the share is rounded to a whole number of billionths before it is cut to a
+  tenth of a percent, so that floating point error cannot show 0.1 less. The cut-down rule is unchanged
+  (99.96 shows 99.9). English text "{{rate}}%" (no space); French keeps the space, now a no-break space.
+- Tests: the history trend, latest read and prune queries are checked with `EXPLAIN QUERY PLAN` (an index
+  is used, no sort in memory); a read that finishes after the address, the Kasten namespace or the token
+  changed is dropped, by the job and by Refresh; a cancellation in the per-policy alarms; the retention
+  range; the 503 of a broken history file; the details from history (service and panel); Save and Test
+  disabled while a request is in flight (dialog). A date comparison in `UiContractTests` that could fail
+  around UTC midnight is now deterministic. The read race tests wait for the first request of the cluster under
+  test (its own token) instead of polling for 5 seconds, which a busy machine could exceed while the job read the
+  other clusters of the test host; the UI tests get a 30 second budget, above the 5 second `waitFor`.
+- Documentation: `GET /api/v1/kasten/session` is kept as the hosting check of the installation guide
+  (the UI no longer calls it); the guide now lists it with its purpose.
+
 ## 0.5.0
 
 - Settings page and API: `GET /api/v1/kasten/settings` (Administrator, Operator) and

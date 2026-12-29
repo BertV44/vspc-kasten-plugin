@@ -59,7 +59,8 @@ forwarded call to the service endpoints. The answers are shaped after Kasten 9.0
 
 The read history uses a real SQLite file in the test data folder: recording by Refresh and by the job,
 the retention, the deletion with the cluster, the fallback of the overview after the cache is emptied
-(without any alarm call), the trend route and its refusals, a scan of the file for the token, and that
+(without any alarm call, also for the details of a cluster), the trend route, its refusals and its 503 when the
+file cannot be read, the query plans of the trend, the latest read and the prune (an index, no sort in memory), a scan of the file for the token, and that
 the migration matches the model. The scheduled job is turned off in the test host (it would add rows
 while a test counts them). The purge is tested by running the release, file delete and restore steps of
 the SDK local data owners, not through the purge endpoint, which only VSPC can call.

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Veeam.VSPC.Plugin.SDK.WebUi.Errors;
 
 namespace VspcKastenPlugin.Kasten;
 
@@ -102,10 +103,7 @@ public sealed class ReadHistoryStore(
             await using var db = await contexts.CreateDbContextAsync(ct);
             foreach (var id in clusterIds)
             {
-                var read = await db.Reads.AsNoTracking()
-                    .Where(row => row.ClusterId == id)
-                    .OrderByDescending(row => row.ReadAt).ThenByDescending(row => row.Id)
-                    .FirstOrDefaultAsync(ct);
+                var read = await LatestQuery(db, id).FirstOrDefaultAsync(ct);
                 if (read is not null)
                 {
                     latest[id] = read;
@@ -121,23 +119,27 @@ public sealed class ReadHistoryStore(
         return latest;
     }
 
-    /// <summary>The trend of a cluster over the last <paramref name="days"/> UTC days, today included.</summary>
+    /// <summary>
+    /// The trend of a cluster over the last <paramref name="days"/> UTC days, today included. Unlike the other methods this
+    /// one fails: the caller asked for the history, so a broken history file is an error (a
+    /// <see cref="PluginConnectionException"/>, which the SDK answers with a 503 in the VSPC error body), not an empty trend.
+    /// </summary>
     public async Task<ClusterHistory> TrendAsync(Guid clusterId, int days, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var from = new DateTimeOffset(now.UtcDateTime.Date.AddDays(-(days - 1)), TimeSpan.Zero);
-        await using var db = await contexts.CreateDbContextAsync(ct);
-        var rows = await db.Reads.AsNoTracking()
-            .Where(row => row.ClusterId == clusterId && row.ReadAt >= from)
-            .OrderBy(row => row.ReadAt)
-            .Select(row => new
-            {
-                row.ReadAt,
-                row.Health,
-                row.RunFailed, row.BackupFailed, row.ExportFailed,
-                row.RunCompleted, row.BackupCompleted, row.ExportCompleted,
-            })
-            .ToListAsync(ct);
+        List<TrendRow> rows;
+        try
+        {
+            await using var db = await contexts.CreateDbContextAsync(ct);
+            rows = await TrendQuery(db, clusterId, from).ToListAsync(ct);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(error, "Could not read the trend of the Kasten cluster {ClusterId} from the history", clusterId);
+            throw new PluginConnectionException("The read history is not available.", error);
+        }
+
         var points = rows.Select(row => new ReadPoint(
             row.ReadAt,
             row.Health,
@@ -145,6 +147,31 @@ public sealed class ReadHistoryStore(
             SumOrNull(row.RunCompleted, row.BackupCompleted, row.ExportCompleted))).ToList();
         return ReadTrend.Build(clusterId, days, now, points);
     }
+
+    /// <summary>The columns of the reads of one cluster since <paramref name="from"/>, oldest first. The index (ClusterId, ReadAt, Id) serves it.</summary>
+    internal static IQueryable<TrendRow> TrendQuery(ReadHistoryDbContext db, Guid clusterId, DateTimeOffset from) =>
+        db.Reads.AsNoTracking()
+            .Where(row => row.ClusterId == clusterId && row.ReadAt >= from)
+            .OrderBy(row => row.ReadAt)
+            .Select(row => new TrendRow(
+                row.ReadAt, row.Health,
+                row.RunFailed, row.BackupFailed, row.ExportFailed,
+                row.RunCompleted, row.BackupCompleted, row.ExportCompleted));
+
+    /// <summary>The newest read of one cluster. The index (ClusterId, ReadAt, Id) serves it.</summary>
+    internal static IQueryable<ReadRecord> LatestQuery(ReadHistoryDbContext db, Guid clusterId) =>
+        db.Reads.AsNoTracking()
+            .Where(row => row.ClusterId == clusterId)
+            .OrderByDescending(row => row.ReadAt).ThenByDescending(row => row.Id);
+
+    /// <summary>The reads older than <paramref name="cutoff"/>, of every cluster. The index (ReadAt, Id) serves it.</summary>
+    internal static IQueryable<ReadRecord> OlderThanQuery(ReadHistoryDbContext db, DateTimeOffset cutoff) =>
+        db.Reads.Where(row => row.ReadAt < cutoff);
+
+    internal sealed record TrendRow(
+        DateTimeOffset ReadAt, HealthState Health,
+        int? RunFailed, int? BackupFailed, int? ExportFailed,
+        int? RunCompleted, int? BackupCompleted, int? ExportCompleted);
 
     public async Task DeleteClusterAsync(Guid clusterId, CancellationToken ct)
     {
@@ -173,14 +200,14 @@ public sealed class ReadHistoryStore(
         }
     }
 
-    /// <summary>Deletes the reads older than <see cref="KastenOptions.HistoryDays"/>.</summary>
+    /// <summary>Deletes the reads older than <see cref="KastenOptions.EffectiveHistoryDays"/>.</summary>
     public async Task PruneAsync(CancellationToken ct)
     {
         try
         {
-            var cutoff = time.GetUtcNow().AddDays(-Math.Max(1, options.Value.HistoryDays));
+            var cutoff = time.GetUtcNow().AddDays(-options.Value.EffectiveHistoryDays);
             await using var db = await contexts.CreateDbContextAsync(ct);
-            await db.Reads.Where(row => row.ReadAt < cutoff).ExecuteDeleteAsync(ct);
+            await OlderThanQuery(db, cutoff).ExecuteDeleteAsync(ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {

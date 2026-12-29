@@ -23,8 +23,17 @@ public sealed class KastenOptions
     /// <summary>Clusters read at the same time by the status job.</summary>
     public int ParallelReads { get; set; } = 4;
 
-    /// <summary>Days of read history kept in the plugin-local SQLite file. The trends offer 7 and 30 days.</summary>
+    /// <summary>
+    /// Days of read history kept in the plugin-local SQLite file. The trends offer 7 and 30 days, so what is used is
+    /// <see cref="EffectiveHistoryDays"/>: never below 30, so that the 30-day trend is never silently shorter than asked.
+    /// </summary>
     public int HistoryDays { get; set; } = 30;
+
+    public const int MinHistoryDays = 30;
+    public const int MaxHistoryDays = 365;
+
+    /// <summary><see cref="HistoryDays"/> kept within 30 to 365: a smaller value is raised to 30, a larger one cut to 365.</summary>
+    public int EffectiveHistoryDays => Math.Clamp(HistoryDays, MinHistoryDays, MaxHistoryDays);
 
     public int MaxClusters { get; set; } = 50;
 

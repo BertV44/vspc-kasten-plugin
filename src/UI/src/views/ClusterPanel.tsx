@@ -115,8 +115,15 @@ export const trendColumns = (t: TFunction): GridColumnProps<HistoryDay>[] => [
     { id: 'completed', title: t($ => $.COLUMN_PEAK_COMPLETED), cell: row => row.completed ?? '-', sorterFn: (a, b) => (a.completed ?? -1) - (b.completed ?? -1), width: 150 },
 ];
 
-/** A share of 0 to 1 as a percent with one decimal, cut down so that 99.96 never shows as 100. */
-export const percent = (rate: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(Math.floor(rate * 1000) / 10);
+/**
+ * A share of 0 to 1 as a percent with one decimal, cut down so that 99.96 never shows as 100. The share is first rounded to
+ * a whole number of billionths, which removes the floating error (0.57 * 1000 is 569.99...), then cut to tenths of a percent
+ * with integer arithmetic.
+ */
+export const percent = (rate: number) => {
+    const tenths = Math.floor(Math.round(rate * 1e9) / 1e6);
+    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(tenths / 10);
+};
 
 /**
  * The daily series of the cluster over 7 or 30 days, as a table: no chart of the UI kit was checked in a
@@ -207,6 +214,9 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
     const { t } = useTranslation();
     const status = detail.status;
     const report = status?.report.latest;
+    // Until the service has read the cluster, the last recorded read stands in: its time and version, and no details.
+    const checkedAt = status?.checkedAt ?? detail.checkedAt;
+    const k10Version = report?.k10Version ?? detail.k10Version;
     const licensing = report?.licensing;
     const compliance = report?.compliance;
     const failures = (status?.actions ?? []).flatMap(summary => (summary.failures ?? []).map(failure => ({ ...failure, kind: summary.kind })));
@@ -221,7 +231,9 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
             ))}
             {detail.cluster.token.state === 'Missing'
                 ? <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.TOKEN_MISSING_HINT)}</NoteBarSh>
-                : !status && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.NOT_READ_YET)}</NoteBarSh>}
+                : detail.fromHistory
+                    ? <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.DETAIL_FROM_HISTORY)}</NoteBarSh>
+                    : !status && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.NOT_READ_YET)}</NoteBarSh>}
 
             <FormLayout inlineLabel>
                 <FieldLayout label={t($ => $.COLUMN_HEALTH)}><HealthLine state={detail.health.state} /></FieldLayout>
@@ -231,8 +243,12 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                     <Text>{companyLabel(detail.cluster, uid => t($ => $.COMPANY_UNKNOWN, { uid })) || '-'}</Text>
                 </FieldLayout>
                 <FieldLayout label={t($ => $.COLUMN_TOKEN)}><TokenLine token={detail.cluster.token} /></FieldLayout>
-                <FieldLayout label={t($ => $.COLUMN_CHECKED_AT)}><DateText value={status?.checkedAt} /></FieldLayout>
-                <FieldLayout label={t($ => $.COLUMN_K10_VERSION)}><Text>{report?.k10Version ?? '-'}</Text></FieldLayout>
+                <FieldLayout label={t($ => $.COLUMN_CHECKED_AT)}>
+                    {detail.fromHistory
+                        ? <StackView direction={STACK_DIRECTION.row} gap={STACK_GAP.s}><DateText value={checkedAt} /><Text>{t($ => $.FROM_HISTORY)}</Text></StackView>
+                        : <DateText value={checkedAt} />}
+                </FieldLayout>
+                <FieldLayout label={t($ => $.COLUMN_K10_VERSION)}><Text>{k10Version ?? '-'}</Text></FieldLayout>
                 <FieldLayout label={t($ => $.LICENSE)}>
                     <Text>
                         {licensing
@@ -291,7 +307,7 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                 </>
             )}
 
-            <Trends clusterId={detail.cluster.id} version={status?.checkedAt} />
+            <Trends clusterId={detail.cluster.id} version={checkedAt ?? undefined} />
         </StackView>
     );
 };

@@ -55,6 +55,14 @@ const press = (container: HTMLElement, text: string) => {
     fireEvent.click(button);
 };
 
+const buttonOf = (container: HTMLElement, text: string) => {
+    const button = [...container.ownerDocument.querySelectorAll('button')].find(item => item.textContent?.trim() === text);
+    if (!button) {
+        throw new Error(`No ${text} button`);
+    }
+    return button;
+};
+
 const save = (container: HTMLElement) => press(container, 'SAVE');
 const test = (container: HTMLElement) => press(container, 'TEST');
 
@@ -225,6 +233,43 @@ describe('ClusterDialog', () => {
         expect(body).toMatchObject({ id: 'c1', endpoint: saved.endpoint });
         expect(body).not.toHaveProperty('token');
         expect(JSON.stringify(body)).not.toContain(defaultMaskPlaceholder);
+    });
+
+    // The buttons are disabled while a request is in flight, and a click on one then starts nothing: no double save, no second test.
+    it.each([
+        ['a test', 'test'],
+        ['a save', 'save'],
+    ] as const)('disables Save and Test while %s is in flight', async (_label, running) => {
+        let finish!: (result?: unknown) => void;
+        const pending = new Promise(resolve => {
+            finish = resolve;
+        });
+        api.testCluster.mockReturnValue(pending);
+        api.update.mockReturnValue(pending);
+        const view = renderInShell(<ClusterDialog clusterId='c1' onClose={onClose} onSaved={onSaved} />);
+        await waitFor(() => expect(input(view.container, 'name').value).toBe('prod-paris'));
+        expect(buttonOf(view.container, 'SAVE')).not.toHaveAttribute('aria-disabled');
+        expect(buttonOf(view.container, 'TEST')).not.toHaveAttribute('aria-disabled');
+
+        (running === 'test' ? test : save)(view.container);
+
+        // The kit marks a disabled button with aria-disabled, not the disabled attribute.
+        await waitFor(() => expect(buttonOf(view.container, 'SAVE')).toHaveAttribute('aria-disabled', 'true'));
+        expect(buttonOf(view.container, 'TEST')).toHaveAttribute('aria-disabled', 'true');
+        save(view.container);
+        test(view.container);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(api.testCluster).toHaveBeenCalledTimes(running === 'test' ? 1 : 0);
+        expect(api.update).toHaveBeenCalledTimes(running === 'save' ? 1 : 0);
+
+        finish({ succeeded: true, message: '' });
+
+        if (running === 'test') {
+            await waitFor(() => expect(buttonOf(view.container, 'SAVE')).not.toHaveAttribute('aria-disabled'));
+            expect(buttonOf(view.container, 'TEST')).not.toHaveAttribute('aria-disabled');
+        } else {
+            await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        }
     });
 
     it('shows why a test failed', async () => {
