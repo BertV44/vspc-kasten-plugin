@@ -57,6 +57,24 @@ server that answers like the Kubernetes API: CA check, refused redirect, timeout
 guard, the status job, the health rules, the plugin card, the VSPC error body and the refusal of a
 forwarded call to the service endpoints. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)).
 
+The read history uses a real SQLite file in the test data folder: recording by Refresh and by the job,
+the retention, the deletion with the cluster, the fallback of the overview after the cache is emptied
+(without any alarm call), the trend route and its refusals, a scan of the file for the token, and that
+the migration matches the model. The scheduled job is turned off in the test host (it would add rows
+while a test counts them). The purge is tested by running the release, file delete and restore steps of
+the SDK local data owners, not through the purge endpoint, which only VSPC can call.
+
+To change the history model, add a migration. `dotnet ef` needs the design package, which the build
+adds only with `EF_DESIGN=true` (it must not travel in the plugin package):
+
+```bash
+dotnet tool install dotnet-ef --version 8.0.4 --tool-path /tmp/ef-tools
+EF_DESIGN=true SkipPluginUiBuild=true /tmp/ef-tools/dotnet-ef migrations add <Name> --project src/Service/Service.csproj --context ReadHistoryDbContext --output-dir Kasten/Migrations
+```
+
+Revert the `packages.lock.json` change that this run causes. A test fails while the model has a change
+that no migration covers.
+
 `LiveClusterTests` reads a real cluster through the plugin and is skipped unless three variables are
 set. Use the token of the read-only ServiceAccount ([installation](installation.md#prepare-each-kasten-cluster)):
 

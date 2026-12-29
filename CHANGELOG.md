@@ -5,6 +5,18 @@ when it is higher than the installed one.
 
 ## 0.5.0 (unreleased)
 
+- Read history: every read (job or Refresh) adds one row to a plugin-local SQLite file
+  (`kasten-history.db`, EF migration `ReadHistoryInitial`): health state and reasons, failed, completed
+  and skipped counts per kind of action, policy counts, Kasten version. No token, no names, no error
+  text. Kept 30 days (`Kasten:HistoryDays`), deleted with the cluster. After a restart the overview
+  shows the last recorded read, marked "from history", until the first read; it raises no alarm and does
+  not change the plugin card. Not verified on a VSPC server (the purge steps are tested, not the
+  endpoint).
+- Trends in the details panel: `GET /api/v1/kasten/clusters/{id}/history?days=7|30`
+  (Administrator, Operator) gives one entry per UTC day (reads, worst health, peak failed and completed
+  counts of the 24 hour window, never summed) and the success rate over the period. The panel shows it
+  as a table with a 7 or 30 days selector. English and French texts.
+
 - Test button in the cluster dialog (`POST /api/v1/kasten/clusters/test`, Portal Administrator): reads
   the Kasten policies with the address, token and CA of the dialog, or with the saved token of the
   cluster being edited while the address and the CA are unchanged. Saves and audits nothing, never

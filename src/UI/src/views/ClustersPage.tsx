@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { MODAL_VIEW, NOTEBAR_STATUS, SPACE_FILL, STACK_DIRECTION, STACK_GAP, StackView, TOOLBAR_ITEM_TYPE, useModal } from '@veeam/components';
+import { MODAL_VIEW, NOTEBAR_STATUS, SPACE_FILL, STACK_ALIGN, STACK_DIRECTION, STACK_GAP, StackView, Text, TOOLBAR_ITEM_TYPE, useModal } from '@veeam/components';
 import { Add, ArrowRefresh, Delete, Edit, InfoCircle } from '@veeam/icons';
 import { Grid, GridColumnJustify, GridSortDirections, NoteBarSh, SortingMode, ToolbarSh, useGlobalAppData, useGlobalServices, useGridApi } from '@veeam-vspc/shared/components';
 import type { GridColumnProps, GridStore } from '@veeam-vspc/shared/components';
@@ -15,7 +15,7 @@ import { ClusterPanel } from './ClusterPanel';
 import { DateText, HealthLine, reasonText, TokenLine } from './status';
 
 // The overview holds every cluster (at most 50, MaxClusters in the service): the grid sorts in the browser.
-const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
+export const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
     {
         id: 'health',
         title: t($ => $.COLUMN_HEALTH),
@@ -65,9 +65,11 @@ const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
     {
         id: 'checkedAt',
         title: t($ => $.COLUMN_CHECKED_AT),
-        cell: row => <DateText value={row.checkedAt} />,
+        cell: row => (row.fromHistory
+            ? <StackView direction={STACK_DIRECTION.row} gap={STACK_GAP.s} align={STACK_ALIGN.center}><DateText value={row.checkedAt} /><Text>{t($ => $.FROM_HISTORY)}</Text></StackView>
+            : <DateText value={row.checkedAt} />),
         sorterFn: (a, b) => (a.checkedAt ?? '').localeCompare(b.checkedAt ?? ''),
-        width: 170,
+        width: 260,
     },
     { id: 'endpoint', title: t($ => $.COLUMN_ENDPOINT), cell: row => row.endpoint, minWidth: 220, hidden: true },
 ];

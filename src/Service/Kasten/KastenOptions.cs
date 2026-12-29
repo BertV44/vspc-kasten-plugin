@@ -20,6 +20,9 @@ public sealed class KastenOptions
     /// <summary>Clusters read at the same time by the status job.</summary>
     public int ParallelReads { get; set; } = 4;
 
+    /// <summary>Days of read history kept in the plugin-local SQLite file. The trends offer 7 and 30 days.</summary>
+    public int HistoryDays { get; set; } = 30;
+
     public int MaxClusters { get; set; } = 50;
 
     /// <summary>Objects asked for in one list request (Kubernetes <c>limit</c>).</summary>

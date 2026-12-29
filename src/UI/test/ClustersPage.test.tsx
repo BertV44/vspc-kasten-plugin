@@ -16,7 +16,7 @@ const translation = vi.hoisted(() => {
 vi.mock('react-i18next', () => ({ useTranslation: () => translation }));
 vi.mock('../src/api', async () => ({ ...(await vi.importActual<typeof import('../src/api')>('../src/api')), useKastenApi: () => api }));
 
-const { ClustersPage } = await import('../src/views/ClustersPage');
+const { ClustersPage, columns } = await import('../src/views/ClustersPage');
 
 describe('ClustersPage', () => {
     beforeEach(() => {
@@ -70,5 +70,18 @@ describe('ClustersPage', () => {
         for (const action of ['DETAILS', 'REFRESH']) {
             expect(view.queryAllByText(action).length, action).toBeGreaterThan(0);
         }
+    });
+
+    // The grid draws no rows in jsdom, so the cell of the column is rendered by itself.
+    it('marks a last read that comes from the history', () => {
+        const cell = columns(translation.t as never).find(column => column.id === 'checkedAt')!.cell as (row: unknown) => React.ReactElement;
+        const row = { checkedAt: '2026-12-29T10:05:00Z' };
+
+        const live = renderInShell(cell({ ...row, fromHistory: false }));
+        expect(live.queryByText('FROM_HISTORY')).not.toBeInTheDocument();
+        live.unmount();
+
+        const recorded = renderInShell(cell({ ...row, fromHistory: true }));
+        expect(recorded.getByText('FROM_HISTORY')).toBeInTheDocument();
     });
 });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderInShell } from './render';
 
-const api = { getDetail: vi.fn(), refresh: vi.fn() };
+const api = { getDetail: vi.fn(), refresh: vi.fn(), getHistory: vi.fn() };
 
 // A stable t, as react-i18next gives (a new one on every render would rerun every effect that uses it).
 // Built in vi.hoisted: importing ./render from the factory would deadlock, since the UI kit imports react-i18next.
@@ -16,7 +16,7 @@ const translation = vi.hoisted(() => {
 vi.mock('react-i18next', () => ({ useTranslation: () => translation }));
 vi.mock('../src/api', async () => ({ ...(await vi.importActual<typeof import('../src/api')>('../src/api')), useKastenApi: () => api }));
 
-const { ClusterPanel } = await import('../src/views/ClusterPanel');
+const { ClusterPanel, percent, trendColumns } = await import('../src/views/ClusterPanel');
 
 const detail = {
     cluster: {
@@ -40,11 +40,25 @@ const detail = {
     },
 };
 
+const history = (days: number, reads = 12) => ({
+    clusterId: 'c1',
+    days,
+    from: '2026-12-23T00:00:00Z',
+    to: '2026-12-29T10:05:00Z',
+    reads,
+    successRate: 0.975,
+    series: [
+        { date: '2026-12-28', reads: 6, worst: 'Critical', failed: 2, completed: 40 },
+        { date: '2026-12-29', reads: 6, worst: 'Healthy', failed: 0, completed: 38 },
+    ],
+});
+
 describe('ClusterPanel', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         api.getDetail.mockResolvedValue(detail);
         api.refresh.mockResolvedValue(detail);
+        api.getHistory.mockImplementation((_id: string, days: number) => Promise.resolve(history(days)));
     });
 
     afterEach(cleanup);
@@ -52,9 +66,10 @@ describe('ClusterPanel', () => {
     it('shows the reasons, the report and the part that could not be read', async () => {
         const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
 
-        await waitFor(() => expect(view.getByText('REASON_ACTIONS_FAILED')).toBeInTheDocument());
+        await waitFor(() => expect(view.getAllByText('REASON_ACTIONS_FAILED').length).toBeGreaterThan(0));
         expect(api.getDetail).toHaveBeenCalledWith('c1');
-        expect(view.getByText('REASON_PROFILE_INVALID')).toBeInTheDocument();
+        // The kit can render a notice twice for a moment while the panel loads: presence is what counts.
+        expect(view.getAllByText('REASON_PROFILE_INVALID').length).toBeGreaterThan(0);
         expect(view.getByText('https://api.prod-paris.example:6443')).toBeInTheDocument();
         expect(view.getByText('9.0.13')).toBeInTheDocument();
         expect(view.getByText('Complete 118, Failed 2')).toBeInTheDocument();
@@ -64,11 +79,69 @@ describe('ClusterPanel', () => {
     it('reads the cluster again on Refresh and tells the page', async () => {
         const onRefreshed = vi.fn();
         const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={onRefreshed} />);
-        await waitFor(() => expect(view.getByText('REASON_ACTIONS_FAILED')).toBeInTheDocument());
+        await waitFor(() => expect(view.getAllByText('REASON_ACTIONS_FAILED').length).toBeGreaterThan(0));
 
         fireEvent.click([...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'REFRESH')!);
 
         await waitFor(() => expect(api.refresh).toHaveBeenCalledWith('c1'));
         await waitFor(() => expect(onRefreshed).toHaveBeenCalled());
+    });
+
+    // jsdom has no layout, so the grid draws no rows: the trend is proved by what it asks, by the text around
+    // the table and by the cell functions of the columns.
+    it('shows the trend of 7 days, and asks for 30 days from the selector', async () => {
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(api.getHistory).toHaveBeenCalledWith('c1', 7));
+        await waitFor(() => expect(view.getByText('TREND_SUCCESS_RATE')).toBeInTheDocument());
+        expect(view.getByText('TRENDS', { selector: 'h2' })).toBeInTheDocument();
+        expect(view.getByText('TREND_NOTE')).toBeInTheDocument();
+
+        // The tab bar draws each title twice (a hidden copy measures the overflow): click the first, which is the visible one.
+        fireEvent.click(view.getAllByText('TREND_DAYS_30')[0]);
+
+        await waitFor(() => expect(api.getHistory).toHaveBeenCalledWith('c1', 30));
+    });
+
+    it('loads the trend again after a refresh', async () => {
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+        await waitFor(() => expect(api.getHistory).toHaveBeenCalledTimes(1));
+        api.refresh.mockResolvedValue({ ...detail, status: { ...detail.status, checkedAt: '2026-12-29T10:10:00Z' } });
+
+        fireEvent.click([...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'REFRESH')!);
+
+        await waitFor(() => expect(api.getHistory).toHaveBeenCalledTimes(2));
+        expect(view.getByText('TREND_NOTE')).toBeInTheDocument();
+    });
+
+    it('says so when no read was recorded in the period', async () => {
+        api.getHistory.mockImplementation((_id: string, days: number) => Promise.resolve({ ...history(days, 0), successRate: null, series: [] }));
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getByText('TREND_EMPTY')).toBeInTheDocument());
+        expect(view.queryByText('TREND_SUCCESS_RATE')).not.toBeInTheDocument();
+    });
+
+    it('shows a failed trend load without hiding the cluster details', async () => {
+        api.getHistory.mockRejectedValue({ errors: [] });
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getByText('LOAD_FAILED')).toBeInTheDocument());
+        expect(view.getAllByText('REASON_ACTIONS_FAILED').length).toBeGreaterThan(0);
+    });
+
+    it('writes the success rate with one decimal, cut down', () => {
+        expect(percent(0.975)).toBe('97.5');
+        expect(percent(1)).toBe('100');
+        expect(percent(0.9996)).toBe('99.9');
+    });
+
+    it('draws a day of the trend', () => {
+        const [date, reads, worst, failed, completed] = trendColumns(translation.t as never);
+        const day = { date: '2026-12-28', reads: 6, worst: 'Critical' as const, failed: 2, completed: 40 };
+        const empty = { date: '2026-12-27', reads: 0 };
+
+        expect([date, reads, failed, completed].map(column => (column.cell as (row: typeof day) => unknown)(day))).toEqual(['2026-12-28', 6, 2, 40]);
+        expect([failed, completed, worst].map(column => (column.cell as (row: typeof empty) => unknown)(empty))).toEqual(['-', '-', '-']);
     });
 });

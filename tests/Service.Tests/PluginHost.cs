@@ -50,6 +50,10 @@ public sealed class TrustedPluginHost : PluginHost
         // A cluster that does not answer fails the test in seconds, not in the production 10 seconds.
         builder.UseSetting("VspcPlugin:Http:KastenApi:Timeout", "00:00:03");
         builder.UseSetting("Kasten:MaxPages", "4");
+
+        // The scheduled job must not run beside a test, which runs the job itself and counts the history rows.
+        builder.UseSetting("VspcPlugin:Jobs:ClusterStatusJob:Interval", "1.00:00:00");
+        builder.UseSetting("VspcPlugin:Jobs:ClusterStatusJob:InitialDelay", "1.00:00:00");
     }
 
     protected override void ConfigureTestServices(IServiceCollection services)

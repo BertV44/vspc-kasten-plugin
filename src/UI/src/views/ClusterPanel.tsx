@@ -10,6 +10,7 @@ import {
     STACK_DIRECTION,
     STACK_GAP,
     StackView,
+    TabBar,
     Text,
 } from '@veeam/components';
 import { Grid, Heading, NoteBarSh, SortingMode } from '@veeam-vspc/shared/components';
@@ -19,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { errorMessage, useKastenApi } from '../api';
-import type { ActionFailure, ActionSummary, ClusterDetail, PolicyStatus, ProfileStatus, ReadError } from '../api';
+import type { ActionFailure, ActionSummary, ClusterDetail, ClusterHistory, HistoryDay, PolicyStatus, ProfileStatus, ReadError } from '../api';
 import { DateText, HealthLine, readErrorText, reasonText, StatusLine, TokenLine } from './status';
 
 
@@ -77,6 +78,69 @@ const failureColumns = (t: TFunction): GridColumnProps<ActionFailure & { kind: s
     { id: 'appNamespace', title: t($ => $.COLUMN_APPLICATION), cell: row => row.appNamespace ?? row.namespace, width: 140 },
     { id: 'error', title: t($ => $.COLUMN_ERROR), cell: row => row.error, minWidth: 240, isSortable: false },
 ];
+
+export const trendColumns = (t: TFunction): GridColumnProps<HistoryDay>[] => [
+    { id: 'date', title: t($ => $.DATE), cell: row => row.date, sorterFn: (a, b) => a.date.localeCompare(b.date), width: 120 },
+    { id: 'reads', title: t($ => $.COLUMN_READS), cell: row => row.reads, sorterFn: (a, b) => a.reads - b.reads, width: 90 },
+    {
+        id: 'worst',
+        title: t($ => $.COLUMN_HEALTH),
+        cell: row => (row.worst ? <HealthLine state={row.worst} /> : '-'),
+        isSortable: false,
+        width: 140,
+    },
+    { id: 'failed', title: t($ => $.COLUMN_PEAK_FAILED), cell: row => row.failed ?? '-', sorterFn: (a, b) => (a.failed ?? -1) - (b.failed ?? -1), width: 130 },
+    { id: 'completed', title: t($ => $.COLUMN_PEAK_COMPLETED), cell: row => row.completed ?? '-', sorterFn: (a, b) => (a.completed ?? -1) - (b.completed ?? -1), width: 150 },
+];
+
+/** A share of 0 to 1 as a percent with one decimal, cut down so that 99.96 never shows as 100. */
+export const percent = (rate: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(Math.floor(rate * 1000) / 10);
+
+/**
+ * The daily series of the cluster over 7 or 30 days, as a table: no chart of the UI kit was checked in a
+ * VSPC page for a time series. It reads the recorded history, never the cluster, and loads again when the
+ * cluster is read (`version`).
+ */
+const Trends: React.FC<{ clusterId: string; version?: string }> = ({ clusterId, version }) => {
+    const { t } = useTranslation();
+    const api = useKastenApi();
+    const [days, setDays] = useState<7 | 30>(7);
+    const [history, setHistory] = useState<ClusterHistory>();
+    const [error, setError] = useState<string>();
+
+    useEffect(() => {
+        let current = true;
+        setError(undefined);
+        api.getHistory(clusterId, days)
+            .then(next => current && setHistory(next))
+            .catch(reason => current && (setHistory(undefined), setError(errorMessage(reason, t($ => $.LOAD_FAILED)))));
+        return () => {
+            current = false;
+        };
+    }, [api, clusterId, days, version, t]);
+
+    const rows = history && history.days === days ? [...history.series].reverse() : undefined;
+    return (
+        <StackView direction={STACK_DIRECTION.column} gap={STACK_GAP.m}>
+            <Heading level={2}>{t($ => $.TRENDS)}</Heading>
+            <TabBar
+                items={[
+                    { title: t($ => $.TREND_DAYS_7), active: days === 7, onClick: () => setDays(7) },
+                    { title: t($ => $.TREND_DAYS_30), active: days === 30, onClick: () => setDays(30) },
+                ]}
+            />
+            {error && <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{error}</NoteBarSh>}
+            {rows && history?.reads === 0 && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.TREND_EMPTY)}</NoteBarSh>}
+            {rows && history && history.reads > 0 && (
+                <>
+                    {history.successRate != null && <Text>{t($ => $.TREND_SUCCESS_RATE, { rate: percent(history.successRate!) })}</Text>}
+                    <LocalGrid rows={rows} columns={trendColumns(t)} label={t($ => $.TRENDS)} empty={t($ => $.NO_DATA_TO_DISPLAY)} idOf={row => row.date} />
+                    <Text>{t($ => $.TREND_NOTE)}</Text>
+                </>
+            )}
+        </StackView>
+    );
+};
 
 const SectionError: React.FC<{ error?: ReadError | null; truncated?: boolean }> = ({ error, truncated }) => {
     const { t } = useTranslation();
@@ -169,6 +233,8 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                     )}
                 </>
             )}
+
+            <Trends clusterId={detail.cluster.id} version={status?.checkedAt} />
         </StackView>
     );
 };

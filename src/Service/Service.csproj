@@ -55,4 +55,11 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(EF_DESIGN)' == 'true'">
+    <!-- Only for `dotnet ef migrations add`, so that the design package does not travel in the plugin package.
+         Set EF_DESIGN=true while adding a migration, then unset it. The version is the one of the EF Core
+         that the SDK package brings. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.4" PrivateAssets="all" />
+  </ItemGroup>
+
 </Project>

@@ -52,6 +52,7 @@ public sealed class ClusterStatusJob(
     ClusterStatusReader reader,
     ClusterStatusCache cache,
     ClusterAlarms alarms,
+    ReadHistoryStore history,
     IOptions<KastenOptions> options,
     ILogger<ClusterStatusJob> logger) : IPluginJob
 {
@@ -66,6 +67,8 @@ public sealed class ClusterStatusJob(
             await alarms.ResolveRemovedAsync(removed, null, ct);
         }
 
+        await history.KeepOnlyAsync([.. clusters.Select(cluster => cluster.Id)], ct);
+
         await Parallel.ForEachAsync(
             clusters.Where(cluster => cluster.IsComplete),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.ParallelReads), CancellationToken = ct },
@@ -73,8 +76,11 @@ public sealed class ClusterStatusJob(
             {
                 var status = await reader.ReadAsync(cluster, token);
                 cache.Set(status);
+                await history.RecordAsync(cluster, status, token);
                 await alarms.ReportAsync(cluster, status, token);
             });
+
+        await history.PruneAsync(ct);
 
         logger.LogInformation("Read the status of {Count} Kasten clusters", clusters.Count);
     }

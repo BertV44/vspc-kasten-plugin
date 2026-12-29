@@ -78,6 +78,13 @@ change in a later release.
   `200`; Secrets, RestoreActions, RestorePoints and namespaces answered `403`; `oc auth can-i` answered
   `no` for create, update, patch and delete on policies and for create on RunActions.
 
+## Kept by the plugin
+
+The plugin records, for every read of a cluster, counts and names derived from the resources above
+(health, reasons, action counts per kind and state, policy counts, Kasten version) in its own SQLite
+file for 30 days ([health rules](health-rules.md#history-and-trends)). It stores no new field from the
+cluster, no token and no error text.
+
 ## Not read
 
 Prometheus metrics, `/details` subresources, RestorePoints, Applications, the Kasten dashboard API.

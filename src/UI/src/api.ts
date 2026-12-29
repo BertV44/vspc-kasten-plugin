@@ -63,6 +63,8 @@ export interface ClusterOverview {
     pausedPolicyCount?: number | null;
     failedActions?: number | null;
     completedActions?: number | null;
+    /** True when the row is the last recorded read, because the service has not read the cluster since it started. */
+    fromHistory: boolean;
 }
 
 export interface ReadError {
@@ -142,6 +144,30 @@ export interface ClusterDetail {
     status?: ClusterStatus | null;
 }
 
+export interface HistoryDay {
+    /** The UTC day, yyyy-MM-dd. */
+    date: string;
+    reads: number;
+    /** The worst health of the day's reads; absent on a day with no read. */
+    worst?: HealthState | null;
+    /** The highest failed count (24 h window) among the day's reads. */
+    failed?: number | null;
+    /** The highest completed count (24 h window) among the day's reads. */
+    completed?: number | null;
+}
+
+/** The daily trend of a cluster (src/Service/Kasten/ReadHistoryStore.cs). */
+export interface ClusterHistory {
+    clusterId: string;
+    days: number;
+    from: string;
+    to: string;
+    reads: number;
+    series: HistoryDay[];
+    /** Completed over completed plus failed, from 0 to 1; absent when nothing was counted. */
+    successRate?: number | null;
+}
+
 /** The body of a cluster add or change. A token left out keeps the saved one (change only). */
 export interface ClusterInput {
     name: string;
@@ -189,6 +215,11 @@ export class KastenApi {
 
     refresh(id: string): Promise<ClusterDetail> {
         return this.transport.post<object, ClusterDetail>(at(`${cluster(id)}/refresh`), {} as object & BaseRequestData, options(false));
+    }
+
+    /** The daily trend over the last 7 or 30 UTC days. Reads no cluster. */
+    getHistory(id: string, days: 7 | 30): Promise<ClusterHistory> {
+        return this.transport.get<unknown, ClusterHistory>(at(`${cluster(id)}/history?days=${days}`), undefined, options(false));
     }
 
     getClusters(): Promise<ClusterSummary[]> {

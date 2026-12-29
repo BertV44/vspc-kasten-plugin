@@ -3,6 +3,7 @@ using Microsoft.Extensions.Http;
 using Veeam.VSPC.Plugin.SDK.Alarms;
 using Veeam.VSPC.Plugin.SDK.Auth;
 using Veeam.VSPC.Plugin.SDK.Connections;
+using Veeam.VSPC.Plugin.SDK.Data;
 using Veeam.VSPC.Plugin.SDK.Hosting;
 using Veeam.VSPC.Plugin.SDK.Http;
 using Veeam.VSPC.Plugin.SDK.Scheduling;
@@ -56,6 +57,11 @@ builder.Services.AddSingleton<ClusterStatusReader>();
 builder.Services.AddSingleton<ClusterStatusCache>();
 builder.Services.AddPluginJob<ClusterStatusJob>(ClusterStatusJob.Interval, ClusterStatusJob.InitialDelay);
 builder.Services.AddSingleton<IPluginStatusSource, KastenStatusSource>();
+
+// The read history: one row per read in a plugin-local SQLite file (kasten-history.db), 30 days by default.
+// It is outside the VSPC backup and the plugin does not need it: the reads fill it again. PluginUseDb stays false.
+builder.Services.AddVspcPluginSqliteDb<ReadHistoryDbContext>(options => options.DatabaseFileName = ReadHistoryDbContext.FileName);
+builder.Services.AddSingleton<ReadHistoryStore>();
 
 // One VSPC alarm per cluster, raised and resolved with its health. The SDK registers the template.
 builder.Services.AddSingleton<IPluginAlarmTemplateSource, ClusterAlarmTemplates>();

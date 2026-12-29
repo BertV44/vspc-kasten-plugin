@@ -31,7 +31,7 @@ One row per cluster, the worst health first:
 | Policies | The number of policies, and how many are paused |
 | Failed, Completed (24 h) | Run, backup and export actions of the last 24 hours |
 | Token | Valid, expires soon (14 days) or expired, with the expiry date |
-| Last read | When the plugin last read the cluster |
+| Last read | When the plugin last read the cluster. Right after the service starts, the last recorded read, marked "from history", until the first new read |
 
 The plugin reads every cluster every 5 minutes, and the page updates itself every minute. **Refresh**
 reads the selected cluster at once. The API address is a hidden column: show it with the column chooser.
@@ -50,6 +50,24 @@ Double-click a row, or select it and click **Details**. The panel shows:
 - the location and infrastructure profiles with their validation.
 
 A part that could not be read says why (for example a missing permission), and the rest still shows.
+
+### Trends
+
+The **Trends** section at the bottom of the panel shows how the cluster did over the last **7 days** or
+**30 days** (the tabs above the table). It is a table with one row per UTC day, newest first:
+
+| Column | Meaning |
+|---|---|
+| Date | The UTC day |
+| Reads | How many times the plugin read the cluster that day (every 5 minutes, and each Refresh) |
+| Health | The worst health of the day |
+| Failed (peak), Completed (peak) | The highest count of the 24 hour window among the reads of the day. Reads overlap, so the counts are not added |
+
+The success rate over the period is completed divided by completed plus failed, from the daily peaks.
+It is an approximation, and it is not shown when nothing was counted. A day without a read shows dashes.
+The history is kept 30 days in the plugin data folder, starts when the plugin first reads the cluster,
+and is emptied by a purge of the plugin data and when the cluster is removed. The table uses no chart,
+because no chart of the UI kit was checked on a VSPC page for a time series.
 
 ## Add, edit or remove a cluster
 

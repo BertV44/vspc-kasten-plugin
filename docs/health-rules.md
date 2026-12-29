@@ -7,8 +7,9 @@ not a Kasten definition. The code is `src/Service/Kasten/ClusterHealth.cs`; each
 ## When the clusters are read
 
 A job of the SDK (`ClusterStatusJob`) reads every cluster 15 seconds after the service starts, then
-every 5 minutes, four clusters at a time. The result stays in memory: a restart shows every cluster as
-`Unknown` until the first read. The pages and the plugin card read this cache, never a cluster.
+every 5 minutes, four clusters at a time. The result stays in memory (the cache): the plugin card
+and the alarms use only this cache. The pages read it too, and fall back to the history below when it
+is empty after a restart. They never read a cluster.
 `POST /api/v1/kasten/clusters/{id}/refresh` reads one cluster at once.
 
 An operator changes the schedule under `VspcPlugin:Jobs:ClusterStatusJob` (`Interval`,
@@ -87,3 +88,45 @@ No cluster gives `NotConfigured`; no issue gives `Configured`. With issues, the 
 already tells them, and VSPC raises no "Plugin state" alarm for that state), and `ConfiguredWithIssues`
 otherwise. A failed backup on a cluster is told by the cluster alarm and the plugin pages, not by the
 card.
+
+## History and trends
+
+Every read, by the job or by Refresh, adds one row to a plugin-local SQLite file, `kasten-history.db`,
+in the plugin data folder (`src/Service/Kasten/ReadHistory.cs`). A row holds counts and stable names
+only: the cluster id, the read time (UTC), the health state and its reasons, the failed, completed and
+skipped counts of the run, backup and export actions in the window, the number of policies and of paused
+policies, the Kasten version, and whether a part of the read had an error. It holds no token, no policy
+or application name and no error text. A kind of action that could not be read has no count (not 0).
+
+- **Retention**: `Kasten:HistoryDays`, 30 by default. The job deletes older rows after its reads. A
+  cluster removed from the plugin loses its rows at once, and the job also deletes the rows of any
+  cluster that is no longer configured.
+- **After a restart**: until the first read fills the cache, the overview shows the last recorded read of
+  each cluster with its health, and marks it `fromHistory` (the page adds "from history" to Last read,
+  and the time is the time of that read). Such a row never raises or resolves an alarm and never feeds the
+  plugin card, which still sees a cluster that was not read as having no reasons. The details panel
+  (`/status`) does not use the history: it says "not read yet" until the first read.
+- **Outside the backup**: the file is not a plugin configuration part and not in the VSPC backup. A purge
+  of the plugin data empties it, and the next reads fill it again. Trends start from nothing.
+- **A history error never fails a read**: it is logged, the page shows the live read.
+
+`GET /api/v1/kasten/clusters/{id}/history?days=7` (or `30`) gives the trend of the cluster over the last 7
+or 30 UTC days, today included, one entry per day, oldest first:
+
+| Field of a day | Meaning |
+|---|---|
+| `date` | The UTC day, `yyyy-MM-dd` |
+| `reads` | Reads recorded that day (jobs and refreshes) |
+| `worst` | The worst health of the day's reads (Healthy, Warning, Critical) |
+| `failed`, `completed` | The highest count among the day's reads |
+
+**Aggregation.** Each read counts the actions of a rolling window (24 hours by default,
+`Kasten:ActionsWindowHours`), so the windows of two reads overlap and the counts of reads must not be
+added. For a read, `failed` is the sum of the failed run, backup and export actions, and `completed`
+the sum of the completed ones (`Complete` in Kasten). For a day, the service takes the highest of these
+values among the day's reads: the busiest window of that day. A day with no read has `reads` 0 and no
+other value. `successRate` is the sum of the daily `completed` divided by the sum of the daily
+`completed` plus `failed`, from 0 to 1, and is absent when both are 0. It is an approximation: an action
+that stays in the window across midnight can count in two days, and a day without a read counts nothing.
+`Skipped` and `AttemptFailed` actions are not counted. `days` other than 7 or 30 gives `400`, an unknown
+cluster `404`, both in the VSPC error body.

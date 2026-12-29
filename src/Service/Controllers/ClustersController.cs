@@ -36,6 +36,7 @@ public sealed class ClustersController(
     ClusterStatusReader reader,
     ClusterStatusCache cache,
     ClusterAlarms alarms,
+    ReadHistoryStore history,
     KastenClusterTester tester,
     IVspcAuditLog audit,
     IOptions<KastenOptions> options,
@@ -60,10 +61,32 @@ public sealed class ClustersController(
     {
         var now = time.GetUtcNow();
         var clusters = await store.ListAsync(OwnerUid, cancellationToken);
+
+        // After a restart the cache is empty until the first read: the last recorded read stands in for it.
+        // It is shown as such (FromHistory) and feeds no alarm and no card.
+        var unread = clusters.Where(cluster => cache.Get(cluster.Id) is null).Select(cluster => cluster.Id).ToList();
+        var recorded = unread.Count == 0 ? new Dictionary<Guid, ReadRecord>() : await history.LatestAsync(unread, cancellationToken);
         return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(cluster =>
         {
             var status = cache.Get(cluster.Id);
             var token = TokenExpiry.Describe(cluster, options.Value, now);
+            if (status is null && recorded.TryGetValue(cluster.Id, out var read))
+            {
+                return new ClusterOverview(
+                    cluster.Id,
+                    cluster.Name ?? string.Empty,
+                    cluster.Endpoint ?? string.Empty,
+                    token,
+                    new ClusterHealth(read.Health, read.Reasons),
+                    read.ReadAt,
+                    read.K10Version,
+                    read.PolicyCount,
+                    read.PausedPolicyCount,
+                    read.FailedTotal ?? 0,
+                    read.CompletedTotal ?? 0,
+                    FromHistory: true);
+            }
+
             var actions = status?.Actions.Where(summary => summary.ByState is not null).ToList();
             return new ClusterOverview(
                 cluster.Id,
@@ -88,6 +111,26 @@ public sealed class ClustersController(
         return cluster is null ? NotFoundError() : Detail(cluster, cache.Get(id));
     }
 
+    /// <summary>The daily trend of a cluster from the recorded reads: <c>days</c> is 7 or 30. Reads no cluster.</summary>
+    [HttpGet("{id:guid}/history")]
+    public async Task<ActionResult<ClusterHistory>> History(Guid id, string? days, CancellationToken cancellationToken)
+    {
+        var period = days switch
+        {
+            null or "7" => 7,
+            "30" => 30,
+            _ => 0,
+        };
+        if (period == 0)
+        {
+            return ApiErrors.BadRequest(Resources.InvalidHistoryDays);
+        }
+
+        return await store.GetAsync(OwnerUid, id, cancellationToken) is null
+            ? NotFoundError()
+            : await history.TrendAsync(id, period, cancellationToken);
+    }
+
     /// <summary>Reads the cluster now (within 25 seconds) and keeps the result. Changes nothing on the cluster.</summary>
     [HttpPost("{id:guid}/refresh")]
     public async Task<ActionResult<ClusterDetail>> Refresh(Guid id, CancellationToken cancellationToken)
@@ -100,6 +143,7 @@ public sealed class ClustersController(
 
         var status = await reader.ReadAsync(cluster, cancellationToken);
         cache.Set(status);
+        await history.RecordAsync(cluster, status, cancellationToken);
         await alarms.ReportAsync(cluster, status, cancellationToken);
         return Detail(cluster, status);
     }
@@ -215,6 +259,7 @@ public sealed class ClustersController(
 
         await store.DeleteAsync(OwnerUid, id, cancellationToken);
         cache.Remove(id);
+        await history.DeleteClusterAsync(id, cancellationToken);
         await alarms.ResolveRemovedAsync(id, cluster.Name, cancellationToken);
         await RecordAsync("cluster.deleted", "Removed", cluster, cancellationToken);
         return NoContent();

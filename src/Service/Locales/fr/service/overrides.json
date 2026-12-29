@@ -24,6 +24,7 @@
   "VspcKastenPlugin.Private.Resources:ReasonLicenseNotValid": "La licence Kasten n'est pas valide",
   "VspcKastenPlugin.Private.Resources:ReasonReportMissingOrOld": "Le rapport Kasten est absent ou ancien",
   "VspcKastenPlugin.Private.Resources:ClusterNotFound": "Le cluster n'existe pas.",
+  "VspcKastenPlugin.Private.Resources:InvalidHistoryDays": "La période doit être de 7 ou 30 jours.",
   "VspcKastenPlugin.Private.Resources:ClusterLimit": "{maximum} clusters au maximum.",
   "VspcKastenPlugin.Private.Resources:EnterToken": "Saisissez le token.",
   "VspcKastenPlugin.Private.Resources:TokenAgain": "L'adresse ou la CA a changé : saisissez de nouveau le token.",

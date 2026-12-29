@@ -243,6 +243,20 @@ public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<Trus
         }
 
         Assert.Equal("Critical", At(row, "health", "state").GetString());
+        Assert.False(At(row, "fromHistory").GetBoolean());
+
+        using var historyResponse = await host.SendAsync(HttpMethod.Get, $"{Api.Clusters}/{created.Id}/history?days=7", PluginTestUsers.ProviderAdmin);
+        using var history = System.Text.Json.JsonDocument.Parse(await historyResponse.Content.ReadAsStringAsync());
+        var trend = history.RootElement;
+        Assert.Equal(7, At(trend, "days").GetInt32());
+        Assert.Equal(1, At(trend, "reads").GetInt32());
+        At(trend, "from");
+        At(trend, "to");
+        Assert.Equal(9d / 10d, At(trend, "successRate").GetDouble(), 6);
+        var today = At(trend, "series").EnumerateArray().Last();
+        Assert.Equal(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"), At(today, "date").GetString());
+        Assert.Equal(("Critical", 1, 9), (At(today, "worst").GetString(), At(today, "failed").GetInt32(), At(today, "completed").GetInt32()));
+        Assert.False(At(trend, "series").EnumerateArray().First().TryGetProperty("worst", out _));
     }
 }
 

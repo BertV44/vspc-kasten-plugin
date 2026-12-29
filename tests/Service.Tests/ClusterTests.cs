@@ -76,6 +76,7 @@ public sealed class ClusterBoundaryTests(PluginHost host) : IClassFixture<Plugin
         { "GET", Api.Clusters },
         { "GET", Api.Overview },
         { "GET", $"{Some}/status" },
+        { "GET", $"{Some}/history?days=7" },
         { "POST", $"{Some}/refresh" },
         { "POST", Api.Clusters },
         { "POST", $"{Api.Clusters}/test" },
@@ -115,6 +116,7 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
             data.Add(user, "GET", Api.Clusters);
             data.Add(user, "GET", Api.Overview);
             data.Add(user, "GET", $"{Some}/status");
+            data.Add(user, "GET", $"{Some}/history?days=7");
             data.Add(user, "POST", $"{Some}/refresh");
             data.Add(user, "POST", Api.Clusters);
             data.Add(user, "POST", $"{Api.Clusters}/test");

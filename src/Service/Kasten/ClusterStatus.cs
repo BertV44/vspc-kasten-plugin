@@ -78,6 +78,8 @@ public sealed record ActionFailure(
 
 /// <summary>One row of the overview: the cluster and its health from the last read, without the details.</summary>
 /// <param name="CheckedAt">When the cluster was last read; null before the first read.</param>
+/// <param name="FromHistory">True when the row is the last recorded read from the history, because the service
+/// has not read the cluster since it started. The alarms and the plugin card do not use such a row.</param>
 /// <param name="FailedActions">Failed run, backup and export actions in the window.</param>
 /// <param name="CompletedActions">Completed run, backup and export actions in the window.</param>
 public sealed record ClusterOverview(
@@ -91,7 +93,8 @@ public sealed record ClusterOverview(
     int? PolicyCount,
     int? PausedPolicyCount,
     int? FailedActions,
-    int? CompletedActions);
+    int? CompletedActions,
+    bool FromHistory = false);
 
 /// <param name="Status">The last read of the cluster, with its health; null before the first read.</param>
 public sealed record ClusterDetail(ClusterSummary Cluster, ClusterHealth Health, ClusterStatus? Status);

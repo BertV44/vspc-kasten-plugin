@@ -87,6 +87,9 @@
   <data name="ClusterNotFound" xml:space="preserve">
     <value>The cluster does not exist.</value>
   </data>
+  <data name="InvalidHistoryDays" xml:space="preserve">
+    <value>The period must be 7 or 30 days.</value>
+  </data>
   <data name="ClusterLimit" xml:space="preserve">
     <value>At most {maximum} clusters.</value>
   </data>

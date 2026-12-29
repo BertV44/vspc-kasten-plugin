@@ -90,6 +90,7 @@ The page calls these routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763b
 | `GET /api/v1/kasten/clusters` | Administrator, Operator | The clusters, without tokens |
 | `GET /api/v1/kasten/overview` | Administrator, Operator | Each cluster with its health from the last read ([health rules](health-rules.md)) |
 | `GET /api/v1/kasten/clusters/{id}/status` | Administrator, Operator | The last read of a cluster, in detail |
+| `GET /api/v1/kasten/clusters/{id}/history?days=7\|30` | Administrator, Operator | The daily trend of a cluster from the recorded reads ([health rules](health-rules.md#history-and-trends)). Reads no cluster |
 | `POST /api/v1/kasten/clusters/{id}/refresh` | Administrator, Operator | Reads the cluster now. Changes nothing on the cluster |
 | `POST /api/v1/kasten/clusters` | Administrator | Adds a cluster |
 | `POST /api/v1/kasten/clusters/test` | Administrator | Tests the connection of the cluster dialog: lists the Kasten policies with the given address, token and CA. Stores and audits nothing |
@@ -114,8 +115,11 @@ does not answer, rejects the token or fails the certificate check is `succeeded`
 the token. A test reads the policies only, saves nothing and writes no audit event.
 
 What stays on the VSPC server after an uninstall that deletes the plugin data: the SDK purge empties the
-`data` folder (clusters and tokens) but keeps `dpkeys` (the key ring) and `logs` under the plugin data
+`data` folder (clusters, tokens and the read history) but keeps `dpkeys` (the key ring) and `logs` under the plugin data
 directory. Delete them by hand if needed.
+
+The read history (`kasten-history.db`, 30 days) is a SQLite file in the plugin data folder. It is not in
+the plugin configuration backup, and a restore or a purge starts it again from nothing.
 
 The clusters are not part of the plugin configuration backup, because the archive would hold the tokens
 in clear text. After a restore, enter the clusters again.
@@ -124,11 +128,12 @@ in clear text. After a restore, enter the clusters again.
 
 - **Upgrade**: upload the new package the same way. VSPC installs it only when its version is higher
   than the installed one ([changelog](../CHANGELOG.md)). The clusters and their tokens stay in the
-  plugin data folder. After the service starts, every cluster shows Not read
-  yet until the first read, 15 seconds later plus the time of the read.
+  plugin data folder, with the read history. After the service starts, every cluster shows its last
+  recorded read marked "from history" until the first read, 15 seconds later plus the time of the read
+  (Not read yet when there is no history).
 - **Uninstall** from the Plugin Library. With the
   data deleted, the SDK empties the `data` folder: the
-  clusters and their tokens. The `dpkeys` and `logs` folders stay (see above). On each cluster, delete
+  clusters, their tokens and the read history. The `dpkeys` and `logs` folders stay (see above). On each cluster, delete
   the ServiceAccount when it is no longer used:
 
 ```bash
