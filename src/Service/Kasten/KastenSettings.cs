@@ -12,7 +12,7 @@ public sealed class KastenSettings
     /// <summary>Sends the summary only when at least one cluster is not healthy.</summary>
     public bool SummaryEmailOnlyWithProblems { get; set; } = true;
 
-    /// <summary>Stored for a later version: the service reports the feature as unavailable and nothing reads this.</summary>
+    /// <summary>Raises one VSPC alarm per policy whose last run failed, besides the cluster alarm. Off by default.</summary>
     public bool PerPolicyAlarmsEnabled { get; set; }
 
     /// <summary>Stored for a later version: the service reports the feature as unavailable and nothing reads this.</summary>

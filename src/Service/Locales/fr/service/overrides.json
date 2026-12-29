@@ -7,7 +7,7 @@
   "VspcKastenPlugin.Private.Resources:IssueClusterUnreadable": "Le cluster {cluster} ne peut pas être lu.",
   "VspcKastenPlugin.Private.Resources:IssueReadIncomplete": "Une partie du cluster {cluster} ne peut pas être lue.",
   "VspcKastenPlugin.Private.Resources:AlarmKnowledgeSummary": "Un cluster Kasten K10 lu par le plugin est dans l'état Avertissement ou Critique.",
-  "VspcKastenPlugin.Private.Resources:AlarmKnowledgeCause": "La description liste les raisons : actions en échec ou relancées, profil ou policy qui ne se valide pas, licence non valide, rapport Kasten ancien, token qui expire ou qui a été refusé, ou cluster qui ne peut pas être lu.",
+  "VspcKastenPlugin.Private.Resources:AlarmKnowledgeCause": "La description liste les raisons : actions en échec ou relancées, profil ou policy qui ne se valide pas, licence non valide, rapport Kasten ancien, application sans point de restauration récent, token qui expire ou qui a été refusé, ou cluster qui ne peut pas être lu.",
   "VspcKastenPlugin.Private.Resources:AlarmKnowledgeResolution": "Ouvrez le plugin Kasten K10, puis les détails du cluster. Corrigez la cause sur le cluster ou renouvelez le token du ServiceAccount vspc-kasten-reader. L'alarme se résout d'elle-même à la prochaine lecture qui trouve le cluster sain.",
   "VspcKastenPlugin.Private.Resources:AlarmNameWarning": "Cluster Kasten {cluster} : Avertissement",
   "VspcKastenPlugin.Private.Resources:AlarmNameCritical": "Cluster Kasten {cluster} : Critique",
@@ -59,5 +59,14 @@
   "VspcKastenPlugin.Private.Resources:EmailTableCaption": "{shown} clusters affichés sur {total}",
   "VspcKastenPlugin.Private.Resources:EmailTokenMissing": "Aucun token enregistré",
   "VspcKastenPlugin.Private.Resources:EmailNotRead": "Pas encore lu",
-  "VspcKastenPlugin.Private.Resources:IssueTokenMissing": "Le cluster {cluster} n'a pas de token. Modifiez le cluster et saisissez-en un."
+  "VspcKastenPlugin.Private.Resources:IssueTokenMissing": "Le cluster {cluster} n'a pas de token. Modifiez le cluster et saisissez-en un.",
+  "VspcKastenPlugin.Private.Resources:ReasonRestorePointsStale": "Une application n'a pas de point de restauration récent",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmKnowledgeSummary": "La dernière exécution d'une policy Kasten K10 a échoué.",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmKnowledgeCause": "La dernière exécution de la policy s'est terminée dans l'état Failed. La description donne l'erreur que Kasten a signalée pour cette exécution, s'il y en a une. Une policy en pause ne déclenche pas cette alarme.",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmKnowledgeResolution": "Ouvrez le plugin Kasten K10, puis les détails du cluster, et consultez les actions en échec de la policy. Corrigez la cause sur le cluster. L'alarme se résout d'elle-même à la prochaine lecture où la dernière exécution de la policy n'est plus en échec, ou quand la policy est mise en pause ou supprimée.",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmName": "Policy Kasten {policy} sur {cluster} : dernière exécution en échec",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmDescription": "La dernière exécution de la policy {policy} sur le cluster Kasten {cluster} a échoué.",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmDescriptionWithError": "La dernière exécution de la policy {policy} sur le cluster Kasten {cluster} a échoué : {error}",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmResolved": "La dernière exécution d'une policy du cluster Kasten {cluster} n'est plus en échec, ou la policy a été mise en pause ou supprimée.",
+  "VspcKastenPlugin.Private.Resources:PolicyAlarmResolvedDisabled": "Les alarmes par policy du cluster Kasten {cluster} sont désactivées."
 }

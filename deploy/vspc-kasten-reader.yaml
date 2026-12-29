@@ -20,6 +20,10 @@ rules:
   - apiGroups: ["reporting.kio.kasten.io"]
     resources: ["reports"]
     verbs: ["get", "list"]
+  # Added in 0.5.0 for the restore point freshness. Apply this file again on an existing cluster.
+  - apiGroups: ["apps.kio.kasten.io"]
+    resources: ["restorepoints"]
+    verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

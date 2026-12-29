@@ -34,7 +34,8 @@ for path in \
     "/apis/reporting.kio.kasten.io/v1alpha1/namespaces/$NS/reports" \
     "/apis/actions.kio.kasten.io/v1alpha1/runactions" \
     "/apis/actions.kio.kasten.io/v1alpha1/backupactions" \
-    "/apis/actions.kio.kasten.io/v1alpha1/exportactions"; do
+    "/apis/actions.kio.kasten.io/v1alpha1/exportactions" \
+    "/apis/apps.kio.kasten.io/v1alpha1/restorepoints"; do
     if "$CLI" get --raw "$path?limit=1" >/dev/null 2>&1; then
         echo "  ok      $path"
     else
@@ -46,8 +47,7 @@ done
 echo "Access the plugin must not have (expected: refused)"
 for path in \
     "/api/v1/namespaces/$NS/secrets" \
-    "/apis/actions.kio.kasten.io/v1alpha1/restoreactions" \
-    "/apis/apps.kio.kasten.io/v1alpha1/restorepoints"; do
+    "/apis/actions.kio.kasten.io/v1alpha1/restoreactions"; do
     if "$CLI" get --raw "$path?limit=1" >/dev/null 2>&1; then
         echo "  FAILED  $path is readable"
         failed=1

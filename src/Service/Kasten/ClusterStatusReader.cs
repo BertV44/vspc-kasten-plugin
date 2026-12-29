@@ -12,6 +12,8 @@ public sealed class ClusterStatusReader(KastenApiClient api, IOptions<KastenOpti
 {
     private const int MaxFailures = 20;
     private const int MaxErrorLength = 1000;
+    internal const int MaxRestorePointNamespaces = 200;
+    private const int MaxPoliciesPerNamespace = 20;
     private const string PolicyNameLabel = "k10.kasten.io/policyName";
     private const string PolicyNamespaceLabel = "k10.kasten.io/policyNamespace";
     private const string AppNamespaceLabel = "k10.kasten.io/appNamespace";
@@ -31,7 +33,8 @@ public sealed class ClusterStatusReader(KastenApiClient api, IOptions<KastenOpti
         var runs = ListAsync(cluster, KastenResource.RunActions, deadline.Token);
         var backups = ListAsync(cluster, KastenResource.BackupActions, deadline.Token);
         var exports = ListAsync(cluster, KastenResource.ExportActions, deadline.Token);
-        await Task.WhenAll(policies, profiles, reports, runs, backups, exports);
+        var restorePoints = ListAsync(cluster, KastenResource.RestorePoints, deadline.Token);
+        await Task.WhenAll(policies, profiles, reports, runs, backups, exports, restorePoints);
 
         return new ClusterStatus(
             cluster.Id,
@@ -45,7 +48,8 @@ public sealed class ClusterStatusReader(KastenApiClient api, IOptions<KastenOpti
                 ToActions("run", await runs, since),
                 ToActions("backup", await backups, since),
                 ToActions("export", await exports, since),
-            ]);
+            ],
+            ToRestorePoints(await restorePoints, TimeSpan.FromHours(settings.RestorePointMaxAgeHours), now));
     }
 
     private async Task<(KastenList? List, ReadError? Error)> ListAsync(
@@ -161,6 +165,48 @@ public sealed class ClusterStatusReader(KastenApiClient api, IOptions<KastenOpti
                 ErrorMessage(action)))
             .ToList();
         return new ActionSummary(kind, since, byState, failures, read.List.Truncated, null);
+    }
+
+    /// <summary>
+    /// Summarizes the cluster-wide restore points per application namespace. Only namespaces with at least one
+    /// restore point appear: unprotected namespaces are not listed by Kasten for this account (the report only
+    /// counts them). The oldest namespaces come first and the list is cut at <see cref="MaxRestorePointNamespaces"/>.
+    /// </summary>
+    internal static RestorePointSection ToRestorePoints((KastenList? List, ReadError? Error) read, TimeSpan maxAge, DateTimeOffset now)
+    {
+        if (read.List is null)
+        {
+            return new RestorePointSection(null, false, false, 0, 0, read.Error);
+        }
+
+        var summaries = read.List.Items
+            .Select(point => (Point: point, Namespace: Label(point, AppNamespaceLabel) ?? Text(point, "metadata", "namespace")))
+            .Where(entry => !string.IsNullOrEmpty(entry.Namespace))
+            .GroupBy(entry => entry.Namespace!, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var newest = group
+                    .Select(entry => Time(entry.Point, "status", "actionTime") ?? Time(entry.Point, "metadata", "creationTimestamp"))
+                    .Max();
+                return new RestorePointNamespace(
+                    group.Key,
+                    newest,
+                    group.Count(),
+                    [.. group.Select(entry => Label(entry.Point, PolicyNameLabel)).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Take(MaxPoliciesPerNamespace)],
+                    newest is { } time && time < now - maxAge);
+            })
+            .OrderBy(summary => summary.Newest is null)
+            .ThenBy(summary => summary.Newest)
+            .ThenBy(summary => summary.Namespace, StringComparer.Ordinal)
+            .ToList();
+
+        return new RestorePointSection(
+            [.. summaries.Take(MaxRestorePointNamespaces)],
+            read.List.Truncated,
+            summaries.Count > MaxRestorePointNamespaces,
+            summaries.Count,
+            summaries.Count(summary => summary.Stale),
+            null);
     }
 
     private static ActionRun ToRun(JsonElement run) => new(

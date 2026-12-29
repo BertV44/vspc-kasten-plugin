@@ -34,6 +34,9 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 - Pushing to the working branch and `main` is approved.
 - VSPC access: REST API key and gRPC are both probed at step 2. Drop the key if gRPC is enough.
 - Access: Portal Administrator and Portal Operator only (policy `ProviderAdministrators`).
+- Per-policy alarms are opt-in (setting `PerPolicyAlarmsEnabled`, off by default; template
+  `kasten.policy-failed`). The reader ServiceAccount also gets `get` and `list` on `restorepoints`
+  (`apps.kio.kasten.io`) for restore point freshness; secrets, namespaces and restoreactions stay refused.
 - Token lifetime 90 days and warning 14 days before, both configurable.
 - Kasten target: 9.0 (lab oc01: OpenShift 4.22, Kasten 9.0.13). Data sources and what is tested:
   `docs/data-sources.md`.

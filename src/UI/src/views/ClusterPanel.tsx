@@ -16,11 +16,12 @@ import {
 import { Grid, Heading, NoteBarSh, SortingMode } from '@veeam-vspc/shared/components';
 import type { GridColumnProps } from '@veeam-vspc/shared/components';
 import { Limits } from '@veeam-vspc/shared/vspc/core';
+import { StatusTypes } from '@veeam-vspc/shared/vspc/helpers';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
 import { errorMessage, useKastenApi } from '../api';
-import type { ActionFailure, ActionSummary, ClusterDetail, ClusterHistory, HistoryDay, PolicyStatus, ProfileStatus, ReadError } from '../api';
+import type { ActionFailure, ActionSummary, ClusterDetail, ClusterHistory, HistoryDay, PolicyStatus, ProfileStatus, ReadError, RestorePointNamespace, RestorePointSection } from '../api';
 import { DateText, HealthLine, readErrorText, reasonText, StatusLine, TokenLine } from './status';
 
 
@@ -69,6 +70,26 @@ const profileColumns = (t: TFunction): GridColumnProps<ProfileStatus>[] => [
     { id: 'name', title: t($ => $.COLUMN_NAME), cell: row => row.name, minWidth: 160 },
     { id: 'type', title: t($ => $.COLUMN_TYPE), cell: row => row.type, width: 120 },
     { id: 'validation', title: t($ => $.COLUMN_VALIDATION), cell: row => <StatusLine status={row.validation} text={row.validation ?? '-'} />, width: 140 },
+];
+
+export const restorePointColumns = (t: TFunction): GridColumnProps<RestorePointNamespace>[] => [
+    { id: 'namespace', title: t($ => $.COLUMN_APPLICATION), cell: row => row.namespace, minWidth: 160 },
+    {
+        id: 'newest',
+        title: t($ => $.COLUMN_NEWEST_RESTORE_POINT),
+        cell: row => <DateText value={row.newest} />,
+        sorterFn: (a, b) => (a.newest ?? '').localeCompare(b.newest ?? ''),
+        width: 170,
+    },
+    {
+        id: 'state',
+        title: t($ => $.COLUMN_RESTORE_POINT_STATE),
+        cell: row => <StatusLine status={row.stale ? StatusTypes.Warning : StatusTypes.Success} text={row.stale ? t($ => $.RESTORE_POINT_STALE) : t($ => $.RESTORE_POINT_RECENT)} />,
+        sorterFn: (a, b) => Number(a.stale) - Number(b.stale),
+        width: 110,
+    },
+    { id: 'count', title: t($ => $.COLUMN_RESTORE_POINT_COUNT), cell: row => row.count, sorterFn: (a, b) => a.count - b.count, width: 130 },
+    { id: 'policies', title: t($ => $.COLUMN_POLICIES), cell: row => row.policies.join(', '), minWidth: 160, isSortable: false },
 ];
 
 const failureColumns = (t: TFunction): GridColumnProps<ActionFailure & { kind: string }>[] => [
@@ -150,6 +171,34 @@ const SectionError: React.FC<{ error?: ReadError | null; truncated?: boolean }> 
     return truncated ? <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.LIST_TRUNCATED)}</NoteBarSh> : null;
 };
 
+/** Restore point freshness per application namespace. Without the right on restorepoints the section says which one is missing. */
+export const RestorePoints: React.FC<{ section: RestorePointSection }> = ({ section }) => {
+    const { t } = useTranslation();
+    return (
+        <>
+            <Heading level={2}>{t($ => $.RESTORE_POINTS)}</Heading>
+            {section.error?.kind === 'Forbidden' && <NoteBarSh status={NOTEBAR_STATUS.warning} compact>{t($ => $.RESTORE_POINTS_FORBIDDEN)}</NoteBarSh>}
+            {section.error?.kind !== 'Forbidden' && <SectionError error={section.error} truncated={section.truncated} />}
+            {section.capped && section.items && (
+                <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.RESTORE_POINTS_CAPPED, { shown: section.items.length, total: section.namespaceCount })}</NoteBarSh>
+            )}
+            {section.items && (
+                <>
+                    <Text>{t($ => $.RESTORE_POINTS_SUMMARY, { count: section.namespaceCount, stale: section.staleCount })}</Text>
+                    <LocalGrid
+                        rows={section.items}
+                        columns={restorePointColumns(t)}
+                        label={t($ => $.RESTORE_POINTS)}
+                        empty={t($ => $.NO_DATA_TO_DISPLAY)}
+                        idOf={row => row.namespace}
+                    />
+                    <Text>{t($ => $.RESTORE_POINTS_NOTE)}</Text>
+                </>
+            )}
+        </>
+    );
+};
+
 const countsText = (summary: ActionSummary) =>
     Object.entries(summary.byState ?? {}).map(([state, count]) => `${state} ${count}`).join(', ') || '0';
 
@@ -227,6 +276,8 @@ const Details: React.FC<{ detail: ClusterDetail }> = ({ detail }) => {
                     {status.policies.items && (
                         <LocalGrid rows={status.policies.items} columns={policyColumns(t)} label={t($ => $.POLICIES)} empty={t($ => $.NO_DATA_TO_DISPLAY)} idOf={row => row.name} />
                     )}
+
+                    {status.restorePoints && <RestorePoints section={status.restorePoints} />}
 
                     <Heading level={2}>{t($ => $.PROFILES)}</Heading>
                     <SectionError error={status.profiles.error} truncated={status.profiles.truncated} />

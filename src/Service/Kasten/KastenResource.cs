@@ -10,12 +10,14 @@ public enum KastenResource
     RunActions,
     BackupActions,
     ExportActions,
+    RestorePoints,
 }
 
 /// <summary>
 /// The only Kubernetes paths the plugin reads. Policies, profiles and reports are read in the Kasten
 /// namespace; actions are read in every namespace, because backup and export actions live in the
-/// namespace of the application.
+/// namespace of the application. Restore points are read cluster-wide, one list, because they too live in
+/// the namespace of the application.
 /// </summary>
 public static partial class KastenPaths
 {
@@ -28,6 +30,7 @@ public static partial class KastenPaths
             [KastenResource.RunActions] = ("actions.kio.kasten.io", "runactions", false),
             [KastenResource.BackupActions] = ("actions.kio.kasten.io", "backupactions", false),
             [KastenResource.ExportActions] = ("actions.kio.kasten.io", "exportactions", false),
+            [KastenResource.RestorePoints] = ("apps.kio.kasten.io", "restorepoints", false),
         };
 
     private static readonly Regex[] Allowed = [.. Resources.Values.Select(resource => new Regex(

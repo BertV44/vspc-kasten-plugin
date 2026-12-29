@@ -37,7 +37,7 @@
     <value>A Kasten K10 cluster that the plugin reads is in the Warning or Critical state.</value>
   </data>
   <data name="AlarmKnowledgeCause" xml:space="preserve">
-    <value>The description lists the reasons: failed or retried actions, a profile or policy that does not validate, a license that is not valid, an old Kasten report, a token that expires or was rejected, or a cluster that cannot be read.</value>
+    <value>The description lists the reasons: failed or retried actions, a profile or policy that does not validate, a license that is not valid, an old Kasten report, an application without a recent restore point, a token that expires or was rejected, or a cluster that cannot be read.</value>
   </data>
   <data name="AlarmKnowledgeResolution" xml:space="preserve">
     <value>Open the Kasten K10 plugin, then the details of the cluster. Fix the cause on the cluster or renew the token of the ServiceAccount vspc-kasten-reader. The alarm resolves itself at the next read that finds the cluster healthy.</value>
@@ -194,5 +194,32 @@
   </data>
   <data name="IssueTokenMissing" xml:space="preserve">
     <value>The cluster {cluster} has no token. Edit the cluster and enter one.</value>
+  </data>
+  <data name="ReasonRestorePointsStale" xml:space="preserve">
+    <value>An application has no recent restore point</value>
+  </data>
+  <data name="PolicyAlarmKnowledgeSummary" xml:space="preserve">
+    <value>The last run of a Kasten K10 policy failed.</value>
+  </data>
+  <data name="PolicyAlarmKnowledgeCause" xml:space="preserve">
+    <value>The most recent run of the policy ended in the state Failed. The description gives the error that Kasten reported for the run, when there is one. A paused policy does not raise this alarm.</value>
+  </data>
+  <data name="PolicyAlarmKnowledgeResolution" xml:space="preserve">
+    <value>Open the Kasten K10 plugin, then the details of the cluster, and check the failed actions of the policy. Fix the cause on the cluster. The alarm resolves itself at the next read that finds the last run of the policy no longer failed, or when the policy is paused or deleted.</value>
+  </data>
+  <data name="PolicyAlarmName" xml:space="preserve">
+    <value>Kasten policy {policy} on {cluster}: last run failed</value>
+  </data>
+  <data name="PolicyAlarmDescription" xml:space="preserve">
+    <value>The last run of the policy {policy} on the Kasten cluster {cluster} failed.</value>
+  </data>
+  <data name="PolicyAlarmDescriptionWithError" xml:space="preserve">
+    <value>The last run of the policy {policy} on the Kasten cluster {cluster} failed: {error}</value>
+  </data>
+  <data name="PolicyAlarmResolved" xml:space="preserve">
+    <value>The last run of a policy of the Kasten cluster {cluster} no longer fails, or the policy was paused or deleted.</value>
+  </data>
+  <data name="PolicyAlarmResolvedDisabled" xml:space="preserve">
+    <value>The policy alarms of the Kasten cluster {cluster} are turned off.</value>
   </data>
 </root>

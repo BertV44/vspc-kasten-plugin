@@ -29,7 +29,7 @@ public sealed class SettingsBoundaryTests(PluginHost host) : IClassFixture<Plugi
 public sealed class SettingsDefaultsTests(TrustedPluginHost host) : IClassFixture<TrustedPluginHost>
 {
     [Fact]
-    public async Task The_defaults_are_off_and_the_unavailable_features_are_reported()
+    public async Task The_defaults_are_off_and_the_offered_features_are_reported()
     {
         using var response = await host.SendAsync(HttpMethod.Get, SettingsApi.Settings, PluginTestUsers.ProviderAdmin);
         var settings = await response.ReadAsync<KastenSettingsView>();
@@ -38,7 +38,7 @@ public sealed class SettingsDefaultsTests(TrustedPluginHost host) : IClassFixtur
         Assert.True(settings.SummaryEmailOnlyWithProblems);
         Assert.False(settings.PerPolicyAlarmsEnabled);
         Assert.False(settings.BillingEnabled);
-        Assert.Equal(new SettingsFeatures(false, false), settings.Features);
+        Assert.Equal(new SettingsFeatures(true, false), settings.Features);
     }
 }
 
@@ -94,13 +94,13 @@ public sealed class SettingsTests(TrustedPluginHost host) : IClassFixture<Truste
     }
 
     [Fact]
-    public async Task The_unavailable_features_are_stored_and_still_reported_as_unavailable()
+    public async Task Billing_is_stored_and_still_reported_as_unavailable()
     {
         using var response = await host.SendAsync(HttpMethod.Put, SettingsApi.Settings, PluginTestUsers.ProviderAdmin, new KastenSettingsInput(null, null, true, true));
         var saved = await response.ReadAsync<KastenSettingsView>();
 
         Assert.True(saved.PerPolicyAlarmsEnabled);
         Assert.True(saved.BillingEnabled);
-        Assert.Equal(new SettingsFeatures(false, false), saved.Features);
+        Assert.Equal(new SettingsFeatures(true, false), saved.Features);
     }
 }

@@ -17,7 +17,7 @@ VSPC refuses unsigned packages by default and accepts self-signed signers by def
 
 Tested on OpenShift 4.22 with Kasten 9.0.13 (see [data sources](data-sources.md)). The plugin reads
 the Kubernetes API of the cluster with a ServiceAccount that can only `get` and `list` the Kasten
-policies, profiles, reports, RunActions, BackupActions and ExportActions. It has no access to Secrets
+policies, profiles, reports, RunActions, BackupActions, ExportActions and RestorePoints. It has no access to Secrets
 and cannot start, change or delete anything. Do not reuse a Kasten role such as `k10-basic` or
 `k10-admin`: they allow writes.
 
@@ -160,6 +160,11 @@ token, and Save: the next read (or Refresh) gives its state. Not verified on a V
 
 ## Upgrade and uninstall
 
+- **Upgrade to 0.5.0 or later**: apply `deploy/vspc-kasten-reader.yaml` again on every cluster (`oc apply -f` or
+  `kubectl apply -f`) before or after the upgrade. It adds the right `get` and `list` on `restorepoints` (API
+  group `apps.kio.kasten.io`) to the ClusterRole. The token does not change. Without the right, the cluster stays
+  readable: the restore point section says the right is missing and the cluster shows Read incomplete
+  (Warning). `scripts/verify-kasten-access.sh` checks the right.
 - **Upgrade**: upload the new package the same way. VSPC installs it only when its version is higher
   than the installed one ([changelog](../CHANGELOG.md)). The clusters and their tokens stay in the
   plugin data folder, with the read history. After the service starts, every cluster shows its last

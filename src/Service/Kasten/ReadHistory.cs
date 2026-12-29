@@ -57,7 +57,8 @@ public sealed class ReadRecord
                 : null;
 
         var errors = new[] { status.Policies.Error, status.Profiles.Error, status.Report.Error }
-            .Concat(status.Actions.Select(actions => actions.Error));
+            .Concat(status.Actions.Select(actions => actions.Error))
+            .Append(status.RestorePoints?.Error);
         return new ReadRecord
         {
             ClusterId = status.Id,
@@ -162,6 +163,7 @@ public static class HistoryNames
         HealthReason.ProfileInvalid => "profile-invalid",
         HealthReason.LicenseNotValid => "license-not-valid",
         HealthReason.ReportMissingOrOld => "report-missing-or-old",
+        HealthReason.RestorePointsStale => "restore-points-stale",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown health reason."),
     };
 
@@ -177,6 +179,7 @@ public static class HistoryNames
         "profile-invalid" => HealthReason.ProfileInvalid,
         "license-not-valid" => HealthReason.LicenseNotValid,
         "report-missing-or-old" => HealthReason.ReportMissingOrOld,
+        "restore-points-stale" => HealthReason.RestorePointsStale,
         _ => throw new FormatException($"Unknown stored health reason '{stored}'."),
     };
 

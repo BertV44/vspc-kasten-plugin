@@ -1,15 +1,18 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Veeam.VSPC.Plugin.SDK.Alarms;
+using Veeam.VSPC.Plugin.SDK.Scoping;
+using Veeam.VSPC.Plugin.SDK.Settings;
 using VspcKastenPlugin.Localized;
 
 namespace VspcKastenPlugin.Kasten;
 
 /// <summary>
 /// One VSPC alarm per cluster that follows its health: Warning raises it as a warning, Critical as an
-/// error, Healthy resolves it. The template name stays English, like the names of VSPC's own alarms; the knowledge texts, the alarm name
+/// error, Healthy resolves it. With the setting on, one more alarm per policy whose last run failed. The template name stays English, like the names of VSPC's own alarms; the knowledge texts, the alarm name
 /// and the description follow the portal language.
 /// </summary>
-public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
+public sealed partial class ClusterAlarmTemplates : IPluginAlarmTemplateSource
 {
     /// <summary>Stable across versions: the activations refer to it.</summary>
     public const string ClusterHealthTemplateId = "kasten.cluster-health";
@@ -17,6 +20,13 @@ public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
     public const string ClusterHealthName = "Kasten cluster health";
 
     public const string ObjectType = "Kasten cluster";
+
+    /// <summary>Stable across versions: the activations refer to it. Used only when per-policy alarms are on.</summary>
+    public const string PolicyFailedTemplateId = "kasten.policy-failed";
+
+    public const string PolicyFailedName = "Kasten policy failed";
+
+    public const string PolicyObjectType = "Kasten policy";
 
     public IReadOnlyList<PluginAlarmTemplate> Build() =>
     [
@@ -26,10 +36,26 @@ public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
             KnowledgeSummary: Resources.AlarmKnowledgeSummary,
             KnowledgeCause: Resources.AlarmKnowledgeCause,
             KnowledgeResolution: Resources.AlarmKnowledgeResolution),
+        new PluginAlarmTemplate(
+            TemplateId: PolicyFailedTemplateId,
+            Name: PolicyFailedName,
+            KnowledgeSummary: Resources.PolicyAlarmKnowledgeSummary,
+            KnowledgeCause: Resources.PolicyAlarmKnowledgeCause,
+            KnowledgeResolution: Resources.PolicyAlarmKnowledgeResolution),
     ];
 
     /// <summary>One activation per cluster. No ':' in it: VSPC splits its alarm keys at ':'.</summary>
     public static string ActivationId(Guid clusterId) => $"{ClusterHealthTemplateId}.{clusterId:N}";
+
+    /// <summary>
+    /// One activation per policy of a cluster: <c>kasten.policy-failed.&lt;clusterId:N&gt;.&lt;policy&gt;</c>. A Kubernetes
+    /// name has no ':' and only [a-z0-9.-], but the policy name is sanitized anyway: any other character becomes '_'.
+    /// </summary>
+    public static string PolicyActivationId(Guid clusterId, string policy) =>
+        $"{PolicyFailedTemplateId}.{clusterId:N}.{UnsafeCharacter().Replace(policy, "_")}";
+
+    [GeneratedRegex("[^A-Za-z0-9._-]", RegexOptions.CultureInvariant)]
+    private static partial Regex UnsafeCharacter();
 }
 
 /// <summary>
@@ -39,13 +65,32 @@ public sealed class ClusterAlarmTemplates : IPluginAlarmTemplateSource
 public sealed class ClusterAlarms(
     IPluginAlarmReporter reporter,
     ClusterStatusCache cache,
+    IPluginSettings<KastenSettings> settings,
     IOptions<KastenOptions> options,
     TimeProvider time,
     ILogger<ClusterAlarms> logger)
 {
+    // The policy alarm sets are read, changed and written back around alarm calls. The status job, Refresh,
+    // a cluster removal and a settings save can run at the same time: one at a time, so no raised id is lost.
+    private readonly SemaphoreSlim _policyAlarmsLock = new(1, 1);
+
     public async Task ReportAsync(KastenCluster cluster, ClusterStatus status, CancellationToken ct)
     {
         var health = ClusterHealthRules.Evaluate(status, TokenExpiry.Describe(cluster, options.Value, time.GetUtcNow()), options.Value, time.GetUtcNow());
+        await ReportClusterAsync(cluster, health, ct);
+        await _policyAlarmsLock.WaitAsync(ct);
+        try
+        {
+            await ReportPoliciesAsync(cluster, status, ct);
+        }
+        finally
+        {
+            _policyAlarmsLock.Release();
+        }
+    }
+
+    private async Task ReportClusterAsync(KastenCluster cluster, ClusterHealth health, CancellationToken ct)
+    {
         var activationId = ClusterAlarmTemplates.ActivationId(cluster.Id);
         try
         {
@@ -80,16 +125,135 @@ public sealed class ClusterAlarms(
         }
     }
 
-    /// <summary>Resolves the alarm of a cluster that leaves the plugin.</summary>
-    public async Task ResolveRemovedAsync(Guid clusterId, string? name, CancellationToken ct)
+    /// <summary>
+    /// One alarm per policy whose last run failed, when the Portal Administrator turned the setting on; resolves
+    /// every known policy alarm when it is off. A policy that is paused does not alarm. When the policies or the
+    /// run actions could not be read (or the run list was cut), nothing is resolved: the state of the policies is unknown.
+    /// </summary>
+    private async Task ReportPoliciesAsync(KastenCluster cluster, ClusterStatus status, CancellationToken ct)
     {
+        var known = cache.GetPolicyAlarms(cluster.Id);
+        var clusterName = cluster.Name ?? cluster.Id.ToString();
+        if (!settings.Get(PluginOwners.Provider).PerPolicyAlarmsEnabled)
+        {
+            await ResolvePolicyAlarmsAsync(cluster.Id, known, known.Keys, ResourcesTemplates.PolicyAlarmResolvedDisabled.Format(cluster: clusterName), ct);
+            return;
+        }
+
+        if (status.Policies.Items is not { } policies)
+        {
+            return;
+        }
+
+        var runs = status.Actions.FirstOrDefault(actions => actions.Kind == "run");
+        var complete = runs is { Error: null, Truncated: false } && !status.Policies.Truncated;
+        var failed = policies
+            .Where(policy => !policy.Paused && policy.LastRun?.State == "Failed")
+            .GroupBy(policy => ClusterAlarmTemplates.PolicyActivationId(cluster.Id, policy.Name), StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToList();
+        var current = new Dictionary<string, string>(known, StringComparer.Ordinal);
+
+        foreach (var policy in failed)
+        {
+            var activationId = ClusterAlarmTemplates.PolicyActivationId(cluster.Id, policy.Name);
+            try
+            {
+                await reporter.ActivateAsync(
+                    activationId: activationId,
+                    templateId: ClusterAlarmTemplates.PolicyFailedTemplateId,
+                    name: ResourcesTemplates.PolicyAlarmName.Format(cluster: clusterName, policy: policy.Name),
+                    severity: PluginAlarmSeverity.Error,
+                    description: policy.LastRun?.Error is { Length: > 0 } error
+                        ? ResourcesTemplates.PolicyAlarmDescriptionWithError.Format(cluster: clusterName, policy: policy.Name, error: error)
+                        : ResourcesTemplates.PolicyAlarmDescription.Format(cluster: clusterName, policy: policy.Name),
+                    // All three object fields are filled, like the cluster alarm. The id is the stable activation id.
+                    objectId: activationId,
+                    objectName: $"{clusterName}/{policy.Name}",
+                    objectType: ClusterAlarmTemplates.PolicyObjectType,
+                    organizationUid: null,
+                    ct: ct);
+                current[activationId] = policy.Name;
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(error, "Could not report the alarm of the policy {Policy} of the Kasten cluster {ClusterId}", policy.Name, cluster.Id);
+            }
+        }
+
+        if (complete)
+        {
+            var failing = failed.Select(policy => ClusterAlarmTemplates.PolicyActivationId(cluster.Id, policy.Name)).ToHashSet(StringComparer.Ordinal);
+            var recovered = known.Keys.Where(id => !failing.Contains(id)).ToList();
+            await ResolvePolicyAlarmsAsync(cluster.Id, current, recovered, ResourcesTemplates.PolicyAlarmResolved.Format(cluster: clusterName), ct);
+            return;
+        }
+
+        cache.SetPolicyAlarms(cluster.Id, current);
+    }
+
+    /// <summary>Resolves the given alarms and forgets those VSPC took the resolution of; a failed call is kept for the next read.</summary>
+    private async Task ResolvePolicyAlarmsAsync(
+        Guid clusterId, IReadOnlyDictionary<string, string> alarms, IEnumerable<string> ids, string message, CancellationToken ct)
+    {
+        var remaining = new Dictionary<string, string>(alarms, StringComparer.Ordinal);
+        foreach (var id in ids)
+        {
+            try
+            {
+                await reporter.ResolveAsync(id, message, ct);
+                remaining.Remove(id);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning(error, "Could not resolve the policy alarm {ActivationId} of the Kasten cluster {ClusterId}", id, clusterId);
+            }
+        }
+
+        cache.SetPolicyAlarms(clusterId, remaining);
+    }
+
+    /// <summary>Resolves every known policy alarm of every cluster: the setting was turned off.</summary>
+    public async Task ResolveAllPolicyAlarmsAsync(CancellationToken ct)
+    {
+        await _policyAlarmsLock.WaitAsync(ct);
         try
         {
-            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: name ?? clusterId.ToString()), ct);
+            foreach (var clusterId in cache.PolicyAlarmClusterIds())
+            {
+                var known = cache.GetPolicyAlarms(clusterId);
+                var clusterName = cache.Get(clusterId)?.Name is { Length: > 0 } name ? name : clusterId.ToString();
+                await ResolvePolicyAlarmsAsync(clusterId, known, known.Keys, ResourcesTemplates.PolicyAlarmResolvedDisabled.Format(cluster: clusterName), ct);
+            }
+        }
+        finally
+        {
+            _policyAlarmsLock.Release();
+        }
+    }
+
+    /// <summary>Resolves the alarms of a cluster that leaves the plugin: the cluster alarm and every policy alarm raised.</summary>
+    public async Task ResolveRemovedAsync(Guid clusterId, string? name, CancellationToken ct)
+    {
+        var clusterName = name ?? clusterId.ToString();
+        try
+        {
+            await reporter.ResolveAsync(ClusterAlarmTemplates.ActivationId(clusterId), ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: clusterName), ct);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(error, "Could not resolve the alarm of the removed Kasten cluster {ClusterId}", clusterId);
+        }
+
+        await _policyAlarmsLock.WaitAsync(ct);
+        try
+        {
+            var known = cache.GetPolicyAlarms(clusterId);
+            await ResolvePolicyAlarmsAsync(clusterId, known, known.Keys, ResourcesTemplates.AlarmResolvedRemoved.Format(cluster: clusterName), ct);
+        }
+        finally
+        {
+            _policyAlarmsLock.Release();
         }
     }
 
@@ -107,6 +271,7 @@ public sealed class ClusterAlarms(
             HealthReason.ProfileInvalid => Resources.ReasonProfileInvalid,
             HealthReason.LicenseNotValid => Resources.ReasonLicenseNotValid,
             HealthReason.ReportMissingOrOld => Resources.ReasonReportMissingOrOld,
+            HealthReason.RestorePointsStale => Resources.ReasonRestorePointsStale,
             _ => throw new ArgumentOutOfRangeException(nameof(health), reason, "Unknown health reason."),
         }));
 }

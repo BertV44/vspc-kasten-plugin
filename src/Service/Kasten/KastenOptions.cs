@@ -17,6 +17,9 @@ public sealed class KastenOptions
     /// <summary>A newest Kasten report older than this is reported (Kasten writes one a day by default).</summary>
     public int ReportMaxAgeHours { get; set; } = 48;
 
+    /// <summary>An application namespace whose newest restore point is older than this is reported as stale.</summary>
+    public int RestorePointMaxAgeHours { get; set; } = 48;
+
     /// <summary>Clusters read at the same time by the status job.</summary>
     public int ParallelReads { get; set; } = 4;
 

@@ -41,6 +41,7 @@ export const reasonText = (t: TFunction, reason: HealthReason): string => ({
     ProfileInvalid: t($ => $.REASON_PROFILE_INVALID),
     LicenseNotValid: t($ => $.REASON_LICENSE_NOT_VALID),
     ReportMissingOrOld: t($ => $.REASON_REPORT_MISSING_OR_OLD),
+    RestorePointsStale: t($ => $.REASON_RESTORE_POINTS_STALE),
 } satisfies Record<HealthReason, string>)[reason];
 
 export const tokenText = (t: TFunction, state: TokenState): string => ({

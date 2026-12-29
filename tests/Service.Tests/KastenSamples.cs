@@ -17,6 +17,7 @@ public static class KastenSamples
     public const string RunActionsPath = "/apis/actions.kio.kasten.io/v1alpha1/runactions";
     public const string BackupActionsPath = "/apis/actions.kio.kasten.io/v1alpha1/backupactions";
     public const string ExportActionsPath = "/apis/actions.kio.kasten.io/v1alpha1/exportactions";
+    public const string RestorePointsPath = "/apis/apps.kio.kasten.io/v1alpha1/restorepoints";
 
     /// <summary>A token that carries the exp claim, as `oc create token` gives.</summary>
     public static string Token(DateTimeOffset expires)
@@ -64,6 +65,60 @@ public static class KastenSamples
     public static JsonArray ExportActions(DateTimeOffset now, int count = 3) =>
         [.. Enumerable.Range(1, count).Select(i => Action($"export-{i}", "shop", "Complete", now.AddHours(-i), policy: "daily-apps", app: "shop"))];
 
+    /// <summary>
+    /// Restore points shaped like Kasten 9.0.13 returned them: in the namespace of the application, with the
+    /// labels of the policy and of the run action, and a scheduled and an action time. Every namespace is fresh.
+    /// </summary>
+    public static JsonArray RestorePoints(DateTimeOffset now) =>
+    [
+        RestorePoint("shop-1", "shop", now.AddHours(-30), "daily-apps"),
+        RestorePoint("shop-2", "shop", now.AddHours(-5), "daily-apps"),
+        RestorePoint("billing-1", "billing", now.AddHours(-6), "daily-apps"),
+        RestorePoint("mysql-1", "k10-test-mysql", now.AddHours(-12), "daily-apps"),
+    ];
+
+    /// <summary>One restore point. <paramref name="appNamespace"/> null leaves the label out: the namespace of the object is used.</summary>
+    public static JsonNode RestorePoint(string name, string ns, DateTimeOffset at, string? policy, string? appNamespace = "", bool withActionTime = true)
+    {
+        var labels = new JsonObject
+        {
+            ["k10.kasten.io/appType"] = "namespace",
+            ["k10.kasten.io/runActionName"] = $"scheduled-{name}",
+            ["k10.kasten.io/runActionNamespace"] = "kasten-io",
+        };
+        if (appNamespace is not null)
+        {
+            labels["k10.kasten.io/appName"] = appNamespace.Length == 0 ? ns : appNamespace;
+            labels["k10.kasten.io/appNamespace"] = appNamespace.Length == 0 ? ns : appNamespace;
+        }
+
+        if (policy is not null)
+        {
+            labels["k10.kasten.io/policyName"] = policy;
+            labels["k10.kasten.io/policyNamespace"] = "kasten-io";
+        }
+
+        var status = new JsonObject { ["scheduledTime"] = Iso(at.AddMinutes(-1)) };
+        if (withActionTime)
+        {
+            status["actionTime"] = Iso(at);
+        }
+
+        return new JsonObject
+        {
+            ["metadata"] = new JsonObject
+            {
+                ["name"] = name,
+                ["namespace"] = ns,
+                // Created a little after the action time, as the objects were.
+                ["creationTimestamp"] = Iso(at.AddMinutes(2)),
+                ["labels"] = labels,
+            },
+            ["spec"] = Node(new { restorePointContentRef = new { name = $"content-{name}" } }),
+            ["status"] = status,
+        };
+    }
+
     /// <summary>Answers a list the way the API server does, three objects per page with a continue token.</summary>
     public static async Task WriteListAsync(HttpContext context, JsonArray items, int pageSize = 3)
     {
@@ -88,6 +143,7 @@ public static class KastenSamples
         RunActionsPath => WriteListAsync(context, RunActions(now)),
         BackupActionsPath => WriteListAsync(context, BackupActions(now)),
         ExportActionsPath => WriteListAsync(context, ExportActions(now, 7)),
+        RestorePointsPath => WriteListAsync(context, RestorePoints(now)),
         _ => Status(context, 404),
     };
 
@@ -129,7 +185,7 @@ public static class KastenSamples
         },
     });
 
-    private static JsonNode Action(
+    public static JsonNode Action(
         string name, string ns, string state, DateTimeOffset start, string? policy, string? app, string? subject = null, string? error = null)
     {
         var labels = new JsonObject();
@@ -164,7 +220,7 @@ public static class KastenSamples
         };
     }
 
-    private static string Iso(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+    public static string Iso(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
     private static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value)!;
 }

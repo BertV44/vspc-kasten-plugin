@@ -30,10 +30,11 @@ public sealed record KastenSettingsInput(
 public sealed class SettingsController(
     IPluginSettings<KastenSettings> settings,
     IPluginOwnerScopeAccessor owner,
-    IVspcAuditLog audit) : ControllerBase
+    IVspcAuditLog audit,
+    ClusterAlarms alarms) : ControllerBase
 {
-    /// <summary>Per-policy alarms and billing come in later versions: their settings are stored, and nothing reads them yet.</summary>
-    public static readonly SettingsFeatures Features = new(PerPolicyAlarms: false, Billing: false);
+    /// <summary>Per-policy alarms are offered. Billing comes in a later version: its setting is stored, and nothing reads it yet.</summary>
+    public static readonly SettingsFeatures Features = new(PerPolicyAlarms: true, Billing: false);
 
     private Guid OwnerUid => owner.Require().OwnerUid;
 
@@ -60,6 +61,12 @@ public sealed class SettingsController(
                 current.BillingEnabled = input.BillingEnabled ?? current.BillingEnabled;
             },
             cancellationToken);
+
+        // Turned off: the policy alarms already raised are resolved now, not at the next read.
+        if (!updated.PerPolicyAlarmsEnabled)
+        {
+            await alarms.ResolveAllPolicyAlarmsAsync(cancellationToken);
+        }
 
         // A save that moves nothing leaves no record.
         if (diff.HasChanges)

@@ -15,6 +15,11 @@ public sealed class ClusterStatusCache
     private readonly ConcurrentDictionary<Guid, ClusterStatus> _statuses = new();
     private readonly ConcurrentDictionary<Guid, bool> _alarmed = new();
 
+    // The policy alarms raised per cluster (activation id to policy name). Memory only: after a restart the
+    // plugin cannot list the alarms it raised, so ones that are no longer failing then stay in VSPC until
+    // the policy fails and recovers again (docs/health-rules.md).
+    private readonly ConcurrentDictionary<Guid, IReadOnlyDictionary<string, string>> _policyAlarms = new();
+
     public ClusterStatus? Get(Guid clusterId) => _statuses.GetValueOrDefault(clusterId);
 
     public void Set(ClusterStatus status) => _statuses[status.Id] = status;
@@ -30,10 +35,30 @@ public sealed class ClusterStatusCache
 
     public void SetAlarmed(Guid clusterId, bool alarmed) => _alarmed[clusterId] = alarmed;
 
+    /// <summary>The policy alarms raised for the cluster, as activation id and policy name.</summary>
+    public IReadOnlyDictionary<string, string> GetPolicyAlarms(Guid clusterId) =>
+        _policyAlarms.GetValueOrDefault(clusterId) ?? new Dictionary<string, string>();
+
+    /// <summary>The clusters that have a policy alarm raised.</summary>
+    public IReadOnlyList<Guid> PolicyAlarmClusterIds() => [.. _policyAlarms.Keys];
+
+    /// <summary>Replaces the policy alarms known for the cluster. Not cleared by <see cref="Remove"/>: a cluster edit keeps its alarms.</summary>
+    public void SetPolicyAlarms(Guid clusterId, IReadOnlyDictionary<string, string> alarms)
+    {
+        if (alarms.Count == 0)
+        {
+            _policyAlarms.TryRemove(clusterId, out _);
+        }
+        else
+        {
+            _policyAlarms[clusterId] = alarms;
+        }
+    }
+
     /// <summary>Drops the clusters that are no longer configured and returns their ids.</summary>
     public IReadOnlyList<Guid> KeepOnly(IReadOnlyCollection<Guid> clusterIds)
     {
-        var removed = _statuses.Keys.Union(_alarmed.Keys).Except(clusterIds).ToList();
+        var removed = _statuses.Keys.Union(_alarmed.Keys).Union(_policyAlarms.Keys).Except(clusterIds).ToList();
         foreach (var id in removed)
         {
             Remove(id);

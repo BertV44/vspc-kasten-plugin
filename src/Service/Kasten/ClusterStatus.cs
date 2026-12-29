@@ -23,7 +23,8 @@ public sealed record ClusterStatus(
     ReportSection Report,
     Section<PolicyStatus> Policies,
     Section<ProfileStatus> Profiles,
-    IReadOnlyList<ActionSummary> Actions);
+    IReadOnlyList<ActionSummary> Actions,
+    RestorePointSection? RestorePoints = null);
 
 public sealed record Section<T>(IReadOnlyList<T>? Items, bool Truncated, ReadError? Error);
 
@@ -55,6 +56,28 @@ public sealed record ReportSummary(
 public sealed record LicensingSummary(string? Status, string? Type, long? NodeCount, long? NodeLimit, DateTimeOffset? Expiry);
 
 public sealed record ComplianceSummary(long? ApplicationCount, long? CompliantCount, long? NonCompliantCount, long? UnmanagedCount);
+
+/// <summary>The restore points of one application namespace, summarized.</summary>
+/// <param name="Namespace">The application namespace (label <c>k10.kasten.io/appNamespace</c>, else the namespace of the object).</param>
+/// <param name="Newest">The newest restore point: <c>status.actionTime</c>, else <c>metadata.creationTimestamp</c>. Null when no time was readable.</param>
+/// <param name="Stale">True when <paramref name="Newest"/> is older than <c>Kasten:RestorePointMaxAgeHours</c>.</param>
+public sealed record RestorePointNamespace(string Namespace, DateTimeOffset? Newest, int Count, IReadOnlyList<string> Policies, bool Stale);
+
+/// <summary>
+/// Restore point freshness per application namespace, only for namespaces that have at least one restore
+/// point. The list is cut at 200 namespaces, the oldest first, so the stale ones stay.
+/// </summary>
+/// <param name="Truncated">True when the page budget ran out before the last page: the summary may be incomplete.</param>
+/// <param name="Capped">True when there are more namespaces than <paramref name="Items"/>.</param>
+/// <param name="NamespaceCount">Namespaces with at least one restore point, before the cut.</param>
+/// <param name="StaleCount">Stale namespaces, before the cut.</param>
+public sealed record RestorePointSection(
+    IReadOnlyList<RestorePointNamespace>? Items,
+    bool Truncated,
+    bool Capped,
+    int NamespaceCount,
+    int StaleCount,
+    ReadError? Error);
 
 /// <param name="Kind">run, backup or export.</param>
 /// <param name="Since">Start of the window: actions that started, or were created, after it.</param>

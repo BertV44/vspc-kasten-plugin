@@ -118,7 +118,8 @@ public sealed class HealthRulesTests
         string? license = "Valid",
         DateTimeOffset? reportTime = null,
         IReadOnlyDictionary<string, int>? backups = null,
-        bool truncated = false) => new(
+        bool truncated = false,
+        RestorePointSection? restorePoints = null) => new(
             Guid.NewGuid(),
             "cluster",
             Now,
@@ -130,10 +131,19 @@ public sealed class HealthRulesTests
                 ? new Section<PolicyStatus>([new PolicyStatus("p", "@daily", false, ["backup"], policyValidation, null)], truncated, null)
                 : new Section<PolicyStatus>(null, false, policiesError),
             new Section<ProfileStatus>([new ProfileStatus("loc", "Location", "Success")], false, null),
-            [new ActionSummary("backup", Now.AddDays(-1), backups ?? new Dictionary<string, int> { ["Complete"] = 3 }, [], false, null)]);
+            [new ActionSummary("backup", Now.AddDays(-1), backups ?? new Dictionary<string, int> { ["Complete"] = 3 }, [], false, null)],
+            restorePoints);
 
     private static ClusterHealth Evaluate(ClusterStatus status, TokenInfo? token = null) =>
         ClusterHealthRules.Evaluate(status, token ?? GoodToken, Options, Now);
+
+    [Fact]
+    public void Fresh_restore_points_and_a_read_without_them_are_healthy()
+    {
+        var fresh = new RestorePointSection([new RestorePointNamespace("shop", Now.AddHours(-1), 2, ["daily"], false)], false, false, 1, 0, null);
+        Assert.Equal(HealthState.Healthy, Evaluate(Status(restorePoints: fresh)).State);
+        Assert.Equal(HealthState.Healthy, Evaluate(Status(restorePoints: null)).State);
+    }
 
     [Fact]
     public void A_clean_read_is_healthy() => Assert.Equal(new ClusterHealth(HealthState.Healthy, []).State, Evaluate(Status()).State);
@@ -152,6 +162,9 @@ public sealed class HealthRulesTests
         { "old-report", HealthState.Warning, HealthReason.ReportMissingOrOld },
         { "expiring", HealthState.Warning, HealthReason.TokenExpiringSoon },
         { "expired", HealthState.Critical, HealthReason.TokenRejected },
+        { "stale-restore-points", HealthState.Warning, HealthReason.RestorePointsStale },
+        { "restore-points-forbidden", HealthState.Warning, HealthReason.ReadIncomplete },
+        { "restore-points-truncated", HealthState.Warning, HealthReason.ReadIncomplete },
     };
 
     [Theory]
@@ -172,6 +185,11 @@ public sealed class HealthRulesTests
             "old-report" => (Status(reportTime: Now.AddHours(-49)), GoodToken),
             "expiring" => (Status(), new TokenInfo(TokenState.ExpiringSoon, Now.AddDays(3), true)),
             "expired" => (Status(), new TokenInfo(TokenState.Expired, Now.AddDays(-1), true)),
+            "stale-restore-points" => (Status(restorePoints: new RestorePointSection(
+                [new RestorePointNamespace("shop", Now.AddHours(-49), 2, ["daily"], true)], false, false, 1, 1, null)), GoodToken),
+            // A missing right on restore points is a partial read like any other section, never an unreadable cluster.
+            "restore-points-forbidden" => (Status(restorePoints: new RestorePointSection(null, false, false, 0, 0, new ReadError(ReadErrorKind.Forbidden, 403))), GoodToken),
+            "restore-points-truncated" => (Status(restorePoints: new RestorePointSection([], true, false, 0, 0, null)), GoodToken),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
 
@@ -228,6 +246,16 @@ public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<Trus
         At(policy, "lastRun", "startTime");
         Assert.False(At(policy, "paused").GetBoolean());
         Assert.Equal("Failed", At(status, "profiles", "items").EnumerateArray().Single(item => At(item, "name").GetString() == "vsphere").GetProperty("validation").GetString());
+        var restorePoints = At(status, "restorePoints");
+        Assert.Equal(3, At(restorePoints, "namespaceCount").GetInt32());
+        Assert.Equal(0, At(restorePoints, "staleCount").GetInt32());
+        Assert.False(At(restorePoints, "truncated").GetBoolean());
+        Assert.False(At(restorePoints, "capped").GetBoolean());
+        var shop = At(restorePoints, "items").EnumerateArray().Single(item => At(item, "namespace").GetString() == "shop");
+        Assert.Equal(2, At(shop, "count").GetInt32());
+        Assert.Equal("daily-apps", At(shop, "policies").EnumerateArray().Single().GetString());
+        Assert.False(At(shop, "stale").GetBoolean());
+        At(shop, "newest");
         var backup = At(status, "actions").EnumerateArray().Single(item => At(item, "kind").GetString() == "backup");
         Assert.Equal(1, At(backup, "byState", "Failed").GetInt32());
         var failure = At(backup, "failures").EnumerateArray().Single();
@@ -266,7 +294,9 @@ public sealed class ClusterAlarmTests(TrustedPluginHost host) : IClassFixture<Tr
     [Fact]
     public void The_template_is_stable_and_the_id_has_no_colon()
     {
-        var template = Assert.Single(new ClusterAlarmTemplates().Build());
+        var templates = new ClusterAlarmTemplates().Build();
+        Assert.Equal(["kasten.cluster-health", "kasten.policy-failed"], templates.Select(item => item.TemplateId));
+        var template = templates[0];
         Assert.Equal("kasten.cluster-health", template.TemplateId);
         var id = ClusterAlarmTemplates.ActivationId(Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e"));
         Assert.Equal("kasten.cluster-health.0f8fad5bd9cb469fa16570867728950e", id);

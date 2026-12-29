@@ -41,6 +41,9 @@ public enum HealthReason
 
     /// <summary>There is no Kasten report, or the newest one is older than the configured age.</summary>
     ReportMissingOrOld,
+
+    /// <summary>An application namespace has restore points, and the newest one is older than the configured age.</summary>
+    RestorePointsStale,
 }
 
 public sealed record ClusterHealth(HealthState State, IReadOnlyList<HealthReason> Reasons);
@@ -65,6 +68,7 @@ public static class ClusterHealthRules
         var reasons = new List<HealthReason>();
         var errors = new[] { status.Policies.Error, status.Profiles.Error, status.Report.Error }
             .Concat(status.Actions.Select(actions => actions.Error))
+            .Append(status.RestorePoints?.Error)
             .OfType<ReadError>()
             .ToList();
 
@@ -83,6 +87,7 @@ public static class ClusterHealthRules
         }
         else if (errors.Any(error => error.Kind != ReadErrorKind.TokenRejected)
             || status.Policies.Truncated || status.Profiles.Truncated || status.Report.Truncated
+            || status.RestorePoints?.Truncated == true
             || status.Actions.Any(actions => actions.Truncated))
         {
             reasons.Add(HealthReason.ReadIncomplete);
@@ -117,6 +122,11 @@ public static class ClusterHealthRules
             && (status.Report.Latest?.ReportTime is not { } reportTime || reportTime < now.AddHours(-options.ReportMaxAgeHours)))
         {
             reasons.Add(HealthReason.ReportMissingOrOld);
+        }
+
+        if (status.RestorePoints?.StaleCount > 0)
+        {
+            reasons.Add(HealthReason.RestorePointsStale);
         }
 
         var state = reasons.Count == 0 ? HealthState.Healthy

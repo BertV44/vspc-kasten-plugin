@@ -16,7 +16,7 @@ const translation = vi.hoisted(() => {
 vi.mock('react-i18next', () => ({ useTranslation: () => translation }));
 vi.mock('../src/api', async () => ({ ...(await vi.importActual<typeof import('../src/api')>('../src/api')), useKastenApi: () => api }));
 
-const { ClusterPanel, percent, trendColumns } = await import('../src/views/ClusterPanel');
+const { ClusterPanel, percent, restorePointColumns, trendColumns } = await import('../src/views/ClusterPanel');
 
 const detail = {
     cluster: {
@@ -143,5 +143,48 @@ describe('ClusterPanel', () => {
 
         expect([date, reads, failed, completed].map(column => (column.cell as (row: typeof day) => unknown)(day))).toEqual(['2026-12-28', 6, 2, 40]);
         expect([failed, completed, worst].map(column => (column.cell as (row: typeof empty) => unknown)(empty))).toEqual(['-', '-', '-']);
+    });
+
+    const withRestorePoints = (restorePoints: unknown) => ({ ...detail, status: { ...detail.status, restorePoints } });
+
+    it('shows the restore point freshness per application namespace', async () => {
+        api.getDetail.mockResolvedValue(withRestorePoints({
+            items: [{ namespace: 'legacy', newest: '2026-12-20T10:00:00Z', count: 3, policies: ['weekly'], stale: true }],
+            truncated: false,
+            capped: true,
+            namespaceCount: 250,
+            staleCount: 1,
+        }));
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getByText('RESTORE_POINTS', { selector: 'h2' })).toBeInTheDocument());
+        expect(view.getByText('RESTORE_POINTS_SUMMARY')).toBeInTheDocument();
+        expect(view.getAllByText('RESTORE_POINTS_CAPPED').length).toBeGreaterThan(0);
+        expect(view.getByText('RESTORE_POINTS_NOTE')).toBeInTheDocument();
+        expect(view.queryByText('RESTORE_POINTS_FORBIDDEN')).not.toBeInTheDocument();
+    });
+
+    it('says which right is missing when restore points are forbidden', async () => {
+        api.getDetail.mockResolvedValue(withRestorePoints({
+            truncated: false,
+            capped: false,
+            namespaceCount: 0,
+            staleCount: 0,
+            error: { kind: 'Forbidden', httpStatus: 403 },
+        }));
+        const view = renderInShell(<ClusterPanel clusterId='c1' name='prod-paris' onClose={vi.fn()} onRefreshed={vi.fn()} />);
+
+        await waitFor(() => expect(view.getAllByText('RESTORE_POINTS_FORBIDDEN').length).toBeGreaterThan(0));
+        expect(view.queryByText('RESTORE_POINTS_SUMMARY')).not.toBeInTheDocument();
+    });
+
+    it('draws a restore point row', () => {
+        const [namespace, newest, state, count, policies] = restorePointColumns(translation.t as never);
+        const stale = { namespace: 'legacy', newest: '2026-12-20T10:00:00Z', count: 3, policies: ['weekly', 'daily'], stale: true };
+        const fresh = { ...stale, stale: false, newest: undefined };
+
+        expect([namespace, count, policies].map(column => (column.cell as (row: typeof stale) => unknown)(stale))).toEqual(['legacy', 3, 'weekly, daily']);
+        expect(newest.sorterFn!(stale as never, fresh as never)).toBeGreaterThan(0);
+        expect(state.sorterFn!(stale as never, fresh as never)).toBeGreaterThan(0);
     });
 });

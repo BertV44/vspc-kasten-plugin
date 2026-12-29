@@ -41,8 +41,19 @@ in the plugin configuration. The SDK reads these keys from the service configura
 | `ProfileInvalid` | Critical | A profile has `status.validation` `Failed` |
 | `LicenseNotValid` | Critical | The latest report gives a license status other than `Valid` |
 | `ReportMissingOrOld` | Warning | No report, or the newest is older than `ReportMaxAgeHours` (48). Not raised when the reports could not be read: that is `ReadIncomplete` |
+| `RestorePointsStale` | Warning | An application namespace has restore points and the newest one (`status.actionTime`, else `creationTimestamp`) is older than `RestorePointMaxAgeHours` (48) |
 
 Paused policies and `Skipped` actions are counted and shown, not reported.
+
+**Restore points.** `RestorePointsStale` looks only at namespaces that have at least one restore point:
+a namespace without any is not listed by Kasten for the plugin's account (the report only counts it, in
+`results.compliance`), so it cannot be called stale. The rule counts every namespace, also the ones cut
+from the list the browser gets. A `403` on restore points (a ServiceAccount from before 0.5.0 that was not
+given the new right) is a partial read: it gives `ReadIncomplete` (Warning), never `ClusterUnreadable`,
+the other sections still show, and the details panel says that the right `restorepoints` is missing and
+that `deploy/vspc-kasten-reader.yaml` must be applied again. A list cut at `MaxPages` also gives
+`ReadIncomplete`. The history records the reason (`restore-points-stale`) and nothing else: no count of
+stale namespaces (it would need a schema migration, left for a later version).
 
 Tested on the test cluster (OpenShift 4.22, Kasten 9.0.13): `Healthy`. The other reasons are tested
 with simulated answers only. Kasten documents the states `Failed` and `AttemptFailed`; the license
@@ -69,6 +80,34 @@ Each cluster has one VSPC alarm, **Kasten cluster health**, that follows its sta
 - An operator who resolves an alarm while the problem lasts sees it again at the next read, within
   5 minutes.
 - A refused or failed alarm call is logged and never fails the read.
+
+### Alarm per failed policy (opt-in)
+
+With the setting **Raise a VSPC alarm per policy** on (Settings page, Portal Administrator, off by
+default), the plugin raises one more alarm for each policy whose last RunAction is in the Kasten state
+`Failed`, besides the cluster alarm, which does not change:
+
+- Template `kasten.policy-failed` (name `Kasten policy failed`, in English), severity Error.
+- Activation id `kasten.policy-failed.<cluster id>.<policy name>`, the policy name with every character
+  other than `A-Z a-z 0-9 . _ -` replaced by `_` (so no `:`, which VSPC splits alarm keys at).
+- Object: the policy (type `Kasten policy`, name `<cluster name>/<policy name>`, a stable id). No
+  organization.
+- The description gives the error of the run when Kasten reported one (`status.error.message`, not seen on a
+  real failure yet).
+- A **paused** policy raises no alarm. The last run of a policy is its newest RunAction, found by the policy
+  labels or `spec.subject`, as in the details panel.
+- **Resolved** at the next read when the last run is no longer `Failed` (a later run succeeded or was
+  skipped), the policy is paused or deleted, or the setting is turned off (at once on save, for every
+  alarm the service knows), and when the cluster is removed.
+- When the policies or the run actions of a cluster cannot be read, or the run list is cut, no alarm is
+  resolved: the state is unknown.
+- The alarms raised are kept **in memory** (`ClusterStatusCache`). After a restart of the service the plugin
+  cannot list the alarms it raised: an alarm whose policy has recovered during the downtime, or whose
+  setting was turned off, stays active in VSPC until it is resolved there; a policy that still fails
+  re-activates the same alarm. Not verified on a VSPC server.
+- Each read activates again every alarm whose policy still fails (every 5 minutes, and on Refresh), as the
+  SDK rules ask: the same activation id updates one alarm. An alarm that an operator resolved while the
+  policy still fails comes back at the next read. The cost is one alarm call per failing policy and read.
 
 ## The plugin card
 

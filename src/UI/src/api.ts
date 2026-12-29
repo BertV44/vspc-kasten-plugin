@@ -19,7 +19,8 @@ export type HealthReason =
     | 'PolicyInvalid'
     | 'ProfileInvalid'
     | 'LicenseNotValid'
-    | 'ReportMissingOrOld';
+    | 'ReportMissingOrOld'
+    | 'RestorePointsStale';
 export type ReadErrorKind =
     | 'TokenRejected'
     | 'Forbidden'
@@ -127,6 +128,25 @@ export interface ActionSummary {
     error?: ReadError | null;
 }
 
+/** The restore points of one application namespace (src/Service/Kasten/ClusterStatus.cs). */
+export interface RestorePointNamespace {
+    namespace: string;
+    newest?: string | null;
+    count: number;
+    policies: string[];
+    stale: boolean;
+}
+
+/** Only namespaces with at least one restore point. `capped`: more namespaces than `items`; `truncated`: the list read was cut. */
+export interface RestorePointSection {
+    items?: RestorePointNamespace[] | null;
+    truncated: boolean;
+    capped: boolean;
+    namespaceCount: number;
+    staleCount: number;
+    error?: ReadError | null;
+}
+
 export interface ClusterStatus {
     id: string;
     name: string;
@@ -136,6 +156,8 @@ export interface ClusterStatus {
     policies: Section<PolicyStatus>;
     profiles: Section<ProfileStatus>;
     actions: ActionSummary[];
+    /** Absent when the service did not read restore points. */
+    restorePoints?: RestorePointSection | null;
 }
 
 export interface ClusterDetail {

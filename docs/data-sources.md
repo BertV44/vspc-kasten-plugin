@@ -31,9 +31,11 @@ documentation only.
 | RunActions | `actions.kio.kasten.io/v1alpha1` (aggregated API, `aggregatedapis-svc`) | `runactions` | All namespaces |
 | BackupActions | `actions.kio.kasten.io/v1alpha1` (aggregated API) | `backupactions` | All namespaces |
 | ExportActions | `actions.kio.kasten.io/v1alpha1` (aggregated API) | `exportactions` | All namespaces |
+| RestorePoints | `apps.kio.kasten.io/v1alpha1` (aggregated API) | `restorepoints` | All namespaces |
 
 Backup and export actions live in the namespace of the application, so they are listed across all
-namespaces.
+namespaces. A RestorePoint is in the namespace of its application, so the plugin makes one cluster-wide list (never
+a namespaced path: the read-only guard refuses it).
 
 ## Fields
 
@@ -50,6 +52,9 @@ namespaces.
 | Labels `k10.kasten.io/policyName`, `k10.kasten.io/policyNamespace` | actions | Yes | On RunActions and on policy-initiated BackupActions |
 | Label `k10.kasten.io/appNamespace` | actions | Yes | On BackupActions |
 | RunAction `spec.subject` (kind `Policy`) | actions | Yes | Used when the policy labels are missing |
+| RestorePoint `metadata.namespace` | restorepoints | Yes (9.0.13) | The application namespace: 43 objects in 4 namespaces were listed |
+| RestorePoint labels `k10.kasten.io/appName`, `appNamespace`, `appType` (`namespace` seen), `policyName`, `policyNamespace`, `runActionName`, `runActionNamespace` | restorepoints | Yes (9.0.13) | The plugin groups by `appNamespace`, falling back to `metadata.namespace`, and lists the `policyName` values |
+| RestorePoint `metadata.creationTimestamp`, `status.scheduledTime`, `status.actionTime` | restorepoints | Yes (9.0.13) | RFC 3339. The plugin takes `actionTime` as the time of the restore point, else `creationTimestamp`. `spec` holds only `restorePointContentRef` |
 | Report `spec.reportTimestamp` | [reports](https://docs.kasten.io/latest/api/reports/) | Yes | Used to pick the newest report |
 | Report `results.general.k10Version`, `clusterName` | reports | Yes | |
 | Report `results.licensing.status`, `type`, `nodeCount`, `nodeLimit`, `expiry` | reports | Yes | `expiry` was null, `type` empty |
@@ -66,7 +71,7 @@ change in a later release.
 - **Applications.** `applications.apps.kio.kasten.io` returned an empty `status` for all 76
   applications, with no `status.state`. The plugin does not read applications; it takes compliance from
   the report.
-- **Paging.** `limit` and `continue` work on the CRDs and on the aggregated API: 54 export actions read
+- **Paging.** `limit` and `continue` work on the CRDs and on the aggregated API (also on `apps.kio.kasten.io` restore points): 54 export actions read
   five at a time came back complete. The plugin reads 500 per page and at most 20 pages per resource,
   then marks the result truncated.
 - **Retention of actions.** Not known: the oldest action dated from the installation, seven days earlier.
@@ -75,8 +80,35 @@ change in a later release.
 - **Token.** `oc create token --duration=2160h` gave a token whose `exp` is exactly 90 days after `iat`.
   The JWT payload is base64url without padding.
 - **Permissions.** With the ServiceAccount of `deploy/vspc-kasten-reader.yaml`: the six lists answered
-  `200`; Secrets, RestoreActions, RestorePoints and namespaces answered `403`; `oc auth can-i` answered
+  `200`; Secrets, RestoreActions, RestorePoints and namespaces answered `403`. That was before 0.5.0 added the
+  right on `restorepoints` (see [restore points](#restore-points)); Secrets, RestoreActions and namespaces are still refused; `oc auth can-i` answered
   `no` for create, update, patch and delete on policies and for create on RunActions.
+
+## Restore points
+
+Restore point freshness (0.5.0) comes from one cluster-wide list of RestorePoints, summarized in the
+service per application namespace: newest restore point time, count and policy names. The browser gets
+the summary, never the restore points; it is cut at 200 namespaces, the oldest first, with `capped` and
+`namespaceCount` telling that more exist.
+
+- **Observed on Kasten 9.0.13 (OpenShift 4.22)**: the fields and labels above, the list (43 objects, 4
+  namespaces) and the paging.
+- **Not observed**: restore points of exports (imported or exported restore points are not told apart: the
+  plugin does not read their `spec`), restore points of applications that are not of type `namespace`, the
+  retention of restore points, and a cluster where the right is missing (tested with simulated `403`
+  answers only).
+- **Only protected namespaces.** The Kasten report lists no unprotected application (its
+  `results.compliance` only counts them) and the ServiceAccount cannot list namespaces, and must not be
+  given that right. So the plugin reports freshness only for namespaces that have at least one restore
+  point. A namespace that has never been backed up does not appear; the compliance counts of the report
+  (unmanaged, non compliant) remain the way to see how many applications are not protected.
+- A namespace is **stale** when its newest restore point is older than `Kasten:RestorePointMaxAgeHours`
+  (48). A policy that was deleted, or an application that is no longer backed up, goes stale once its last
+  restore point gets old, until Kasten removes the restore points by retention.
+- **Size.** The list is read like the others: 500 per page, at most 20 pages, so at most 10 000 restore
+  points per cluster are held in memory during a read. A cluster with more is marked truncated, which gives
+  `ReadIncomplete` at every read; the last namespace of a cut list may then also look stale. Raise
+  `Kasten:MaxPages` then (it applies to every list of every cluster). Not observed: the test cluster had 43.
 
 ## Kept by the plugin
 
@@ -87,4 +119,4 @@ cluster, no token and no error text.
 
 ## Not read
 
-Prometheus metrics, `/details` subresources, RestorePoints, Applications, the Kasten dashboard API.
+Prometheus metrics, `/details` subresources, RestorePoint `spec` and `/details`, RestoreActions, Applications, the Kasten dashboard API.

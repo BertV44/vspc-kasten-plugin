@@ -9,8 +9,25 @@ when it is higher than the installed one.
   `PUT /api/v1/kasten/settings` (Portal Administrator, audited with the fields that moved). The
   settings are an SDK settings object, in the configuration backup. A second menu entry, Settings,
   shows them; a Portal Operator reads them. The service reports which optional features it offers
-  (`features`); per-policy alarms and billing are false in this version, so their toggles are not shown
-  and their settings are only stored.
+  (`features`); per-policy alarms are true (toggle shown), billing is false in this version, so its
+  toggle is not shown and its setting is only stored.
+- Restore point freshness per application namespace: a seventh read-only list, the cluster-wide
+  `apps.kio.kasten.io/v1alpha1/restorepoints` (allow-list, guard and tests extended), summarized in the
+  service per application namespace (newest restore point, count, policies; at most 200 namespaces, the
+  oldest first). Only namespaces with at least one restore point are covered: Kasten does not list
+  unprotected applications for the plugin, and the ServiceAccount cannot list namespaces. New option
+  `Kasten:RestorePointMaxAgeHours` (48) and health reason `RestorePointsStale` (Warning), with English and
+  French texts, a Restore points section in the details panel and a row in `docs/health-rules.md`. A `403`
+  on restore points is `ReadIncomplete`, not an unreadable cluster, and the panel says which right is
+  missing. Observed on Kasten 9.0.13 only. **Upgrade note**: apply `deploy/vspc-kasten-reader.yaml` again
+  on every cluster (new rule on `restorepoints`); `scripts/verify-kasten-access.sh` now expects restore
+  points to be readable while Secrets and RestoreActions stay refused.
+- Alarm per failed policy, opt-in (setting `PerPolicyAlarmsEnabled`, off by default): one alarm of the
+  template `kasten.policy-failed` (severity Error, object the policy) for each policy whose last run is
+  `Failed` and that is not paused. It resolves when the last run no longer fails, when the policy is
+  paused or deleted, when the cluster is removed and when the setting is turned off. The alarms raised are
+  kept in memory: after a restart the service cannot list them. The cluster alarm is unchanged. Not
+  verified on a VSPC server, nor against a real failed run on Kasten.
 - Summary on the portal Home menu: an internal page (`kastenSummary`, entry in
   `layout-config/page-config.json`, Portal Administrator and Portal Operator) shows the number of
   clusters per health state as a donut with its legend, refreshed every minute, and a link that opens

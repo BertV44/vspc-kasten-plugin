@@ -51,6 +51,8 @@ Double-click a row, or select it and click **Details**. The panel shows:
 - the Kasten version, the license and the compliance from the latest Kasten report;
 - the actions of the last 24 hours by state, and the failed ones with their error;
 - the policies with their frequency, validation and last run;
+- the restore points per application namespace: the date of the newest one, whether it is recent or stale
+  (older than 48 hours), how many there are and by which policies;
 - the location and infrastructure profiles with their validation.
 
 A part that could not be read says why (for example a missing permission), and the rest still shows.
@@ -119,7 +121,9 @@ refused until it has a token. Choose Edit, enter the token of the ServiceAccount
 
 ## Settings
 
-The Settings page holds the **Summary e-mail**. It is off by default. When on, the plugin sends one
+The Settings page holds the **Summary e-mail** and the **policy alarms** (see Alarms).
+
+The **Summary e-mail** is off by default. When on, the plugin sends one
 e-mail a day (07:00 UTC unless the service schedule is changed) to the portal administrators, through the
 mail server of VSPC: the number of clusters per health state and a table of the clusters that need a
 look, with the reasons and the token expiry. By default nothing is sent when every cluster is Healthy.
@@ -133,6 +137,19 @@ when the cluster is in Warning, as an error when it is Critical, with the reason
 and it resolves itself when the cluster is healthy again. Removing a cluster resolves its alarm. The
 alarm follows the reads of the plugin: within 5 minutes, or at once with Refresh.
 
+An application namespace whose newest restore point is older than 48 hours puts the cluster in Warning
+(Application without a recent restore point). Only namespaces that already have a restore point are
+checked: an application that was never backed up is not listed by Kasten for the plugin, so look at the
+compliance counts of the report for those. A cluster whose ServiceAccount was created before 0.5.0 needs
+`deploy/vspc-kasten-reader.yaml` applied again: until then the section says that the restore point right
+is missing and the cluster shows Read incomplete.
+
+With **Raise a VSPC alarm per policy** on (Settings, off by default), each policy whose last run failed
+also gets its own alarm, **Kasten policy failed**, with the error of the run. It resolves itself when the
+last run no longer fails, when the policy is paused or deleted, when the setting is turned off, and when
+the cluster is removed. After a restart of the plugin service, alarms that were raised before it and whose
+cause is gone must be resolved by hand in VSPC ([health rules](health-rules.md#alarm-per-failed-policy-opt-in)).
+
 ## The plugin card
 
 The card on the Plugins page reports the plugin's own problems: no cluster configured, a cluster that
@@ -144,4 +161,4 @@ these problems, the card shows Configuration failed without a second "Plugin sta
 - It never starts, changes or deletes anything on a cluster: its ServiceAccount can only read.
 - It sends e-mail only through the mail server of VSPC, and only the daily summary when a Portal
   Administrator turned it on. VSPC notifies about its alarms as configured in VSPC.
-- It reads no Prometheus metrics and no restore point.
+- It reads no Prometheus metrics. It reads the restore points only to summarize them per namespace, and sends no restore point to the browser.
