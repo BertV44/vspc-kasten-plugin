@@ -62,6 +62,15 @@ public sealed class LiveClusterTests(TrustedPluginHost host, ITestOutputHelper o
                 + $"failures {actions.Failures?.Count}, truncated {actions.Truncated}, error {actions.Error}");
         }
 
+        var restorePoints = status.RestorePoints;
+        output.WriteLine($"restore points: {restorePoints?.NamespaceCount} namespaces, {restorePoints?.StaleCount} stale, "
+            + $"truncated {restorePoints?.Truncated}, error {restorePoints?.Error}");
+        foreach (var item in restorePoints?.Items ?? [])
+        {
+            output.WriteLine($"  {item.Namespace}: {item.Count} restore points, newest {item.Newest:u}, stale {item.Stale}, "
+                + $"policies [{string.Join(",", item.Policies)}]");
+        }
+
         using var overviewResponse = await host.SendAsync(HttpMethod.Get, Api.Overview, PluginTestUsers.ProviderAdmin);
         var row = (await overviewResponse.ReadAsync<List<ClusterOverview>>()).Single(cluster => cluster.Id == added.Id);
         output.WriteLine($"health: {row.Health.State} [{string.Join(", ", row.Health.Reasons)}], policies {row.PolicyCount} "
@@ -71,6 +80,8 @@ public sealed class LiveClusterTests(TrustedPluginHost host, ITestOutputHelper o
         Assert.Null(status.Profiles.Error);
         Assert.Null(status.Report.Error);
         Assert.All(status.Actions, actions => Assert.Null(actions.Error));
+        Assert.NotNull(restorePoints);
+        Assert.Null(restorePoints.Error);
         Assert.NotEmpty(status.Policies.Items!);
         Assert.NotNull(status.Report.Latest?.K10Version);
     }

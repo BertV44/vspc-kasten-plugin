@@ -3,7 +3,7 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
-## 0.5.1 (unreleased)
+## 0.5.1
 
 Hardening from independent reviews. No new feature, no new dependency, no new database migration.
 

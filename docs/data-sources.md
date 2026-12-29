@@ -93,6 +93,10 @@ the summary, never the restore points; it is cut at 200 namespaces, the oldest f
 
 - **Observed on Kasten 9.0.13 (OpenShift 4.22)**: the fields and labels above, the list (43 objects, 4
   namespaces) and the paging.
+- **Tested through the plugin** on that cluster (2026-12-29, `LiveClusterTests`, with the ServiceAccount
+  token after the new right was applied): 4 namespaces and 43 restore points, the same as the direct
+  read; none stale; the cluster Healthy. `kasten-io` appears with the restore points of
+  `k10-disaster-recovery-policy`.
 - **Not observed**: restore points of exports (imported or exported restore points are not told apart: the
   plugin does not read their `spec`), restore points of applications that are not of type `namespace`, the
   retention of restore points, and a cluster where the right is missing (tested with simulated `403`
