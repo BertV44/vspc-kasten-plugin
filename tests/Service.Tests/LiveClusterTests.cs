@@ -62,6 +62,11 @@ public sealed class LiveClusterTests(TrustedPluginHost host, ITestOutputHelper o
                 + $"failures {actions.Failures?.Count}, truncated {actions.Truncated}, error {actions.Error}");
         }
 
+        using var overviewResponse = await host.SendAsync(HttpMethod.Get, Api.Overview, PluginTestUsers.ProviderAdmin);
+        var row = (await overviewResponse.ReadAsync<List<ClusterOverview>>()).Single(cluster => cluster.Id == added.Id);
+        output.WriteLine($"health: {row.Health.State} [{string.Join(", ", row.Health.Reasons)}], policies {row.PolicyCount} "
+            + $"({row.PausedPolicyCount} paused), actions failed {row.FailedActions}, completed {row.CompletedActions}");
+
         Assert.Null(status.Policies.Error);
         Assert.Null(status.Profiles.Error);
         Assert.Null(status.Report.Error);

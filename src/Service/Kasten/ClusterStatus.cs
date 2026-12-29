@@ -73,3 +73,23 @@ public sealed record ActionFailure(
     string? AppNamespace,
     DateTimeOffset? StartTime,
     string? Error);
+
+/// <summary>One row of the overview: the cluster and its health from the last read, without the details.</summary>
+/// <param name="CheckedAt">When the cluster was last read; null before the first read.</param>
+/// <param name="FailedActions">Failed run, backup and export actions in the window.</param>
+/// <param name="CompletedActions">Completed run, backup and export actions in the window.</param>
+public sealed record ClusterOverview(
+    Guid Id,
+    string Name,
+    string Endpoint,
+    TokenInfo Token,
+    ClusterHealth Health,
+    DateTimeOffset? CheckedAt,
+    string? K10Version,
+    int? PolicyCount,
+    int? PausedPolicyCount,
+    int? FailedActions,
+    int? CompletedActions);
+
+/// <param name="Status">The last read of the cluster, with its health; null before the first read.</param>
+public sealed record ClusterDetail(ClusterSummary Cluster, ClusterHealth Health, ClusterStatus? Status);

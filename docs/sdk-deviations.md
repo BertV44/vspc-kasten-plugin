@@ -18,7 +18,7 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 3 | Default policy admits the provider and reseller administrators and operators | Named policy `ProviderAdministrators`: Portal Administrator and Portal Operator only. `page-config.json` and the UI role configs list the same two roles | Accepted |
 | 4 | `pluginId` is a lower-case hyphenated UUID; the manifest validator refuses 32 hex digits | `cd6578cd-c57d-4e27-a492-5acdd8d763bf`, the same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF` | Accepted |
 | 5 | Nuspec author and copyright default to Veeam | `Authors` and `Copyright` set to the community project | Accepted |
-| 6 | The template uses `AddVspcPluginRestConventions` and a generated REST API | Plain `AddControllers()`, kept for the cluster routes of step 3. An unhandled error does not produce the VSPC REST error body. To revisit at step 4 | Accepted |
+| 6 | The template uses `AddVspcPluginRestConventions` and a generated REST API (`WebUi/spec/swagger.json`) | `AddVspcPluginRestConventions` with hand-written controllers, no generated API. Errors use the VSPC REST error body (`ApiErrors` for the answers a controller chooses, the SDK filter for the rest). The UI types are hand-written, as in the template UI | Accepted |
 | 7 | The template UI loads English only, and the core module follows the portal language | The UI starts in the browser language (`navigator.languages`). The core module then switches to the portal language: read in the `@veeam-vspc/shared` source, not verified on a server | Accepted |
 | 8 | Non-English UI texts are served by the service from its localization bundles | `src/Service/Locales/locales-manifest.json` lists `en` and `fr`. The bundle builder takes the French texts from the UI build into `fr_bundle.zip`. Checked in the package, not on a server | Accepted |
 | 9 | Build the package on the operating system of the VSPC server | Same. On macOS, `VspcPack` packs a macOS launcher, and `-r win-x64` fails at the REST specification export (exit code 134) | Accepted |
@@ -41,6 +41,7 @@ targeted: the 9.3 hosting proof stays in the Git history (commit `f707875`).
 | 16 | The SDK client follows redirects (`AllowAutoRedirect` left at its default) | Turned off for the cluster client. A redirect is reported as an error | Accepted |
 | 17 | The SDK client sends whatever the code asks | A handler lets only a GET on the six listed Kasten paths leave the process (`ReadOnlyGuardHandler`); anything else throws | Accepted |
 | 18 | Connections go into the configuration backup with `AddPluginConnectionsConfigurationPart` | Not registered: the archive would hold the tokens in clear text. Clusters are entered again after a restore | Accepted |
+| 19 | The SDK service endpoints and `/content` do not refuse a call with `X-Forwarded-For`, which the platform asks for | `ForwardedCallGuard` answers `403` to such a call on `/api/v1/service/*` and `/content/*`, before the SDK pipeline | Accepted |
 
 Items 15 to 17 change the handler that the SDK builds, through `HttpClientFactoryOptions` registered
 after `AddVspcPluginHttpClient`. The tests prove that the change takes effect with SDK 9.4.0.37477
@@ -61,8 +62,7 @@ the plugin fail at the first call, not fall back to the SDK default.
 - The SDK believes `X-User-Uid` only on a connection that presents VSPC's certificate. On a test host
   without the certificate, a forged header gets `401` (tested).
 - The SDK service routes (`/api/v1/service/...`) do not refuse a call that carries `X-Forwarded-For`.
-  They stay closed to browsers only while no path of `api.json` is contained in a service path. Our
-  controller routes stay under `/api/v1/kasten/`.
+  The plugin adds that check (item 19), and its routes stay under `/api/v1/kasten/`.
 - The REST API key belongs to the user who installed the plugin. The plugin sees what that user sees.
 - VSPC calls the purge endpoint before uninstall. The SDK empties the plugin data directory.
 - The SDK 9.4.0 brings transitive packages with known vulnerabilities. `Service.csproj` pins patched

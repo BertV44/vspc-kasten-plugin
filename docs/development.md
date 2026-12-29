@@ -46,7 +46,8 @@ service routes, the refusal of a forged `X-User-Uid` without VSPC's certificate,
 route (`401` without a user, `403` for refused roles, `403` for the Portal Operator on cluster changes),
 that the token is never returned and is encrypted at rest, and the cluster read against a local HTTPS
 server that answers like the Kubernetes API: CA check, refused redirect, timeout, paging, read-only
-guard. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)). They do not
+guard, the status job, the health rules, the plugin card, the VSPC error body and the refusal of a
+forwarded call to the service endpoints. The answers are shaped after Kasten 9.0.13 ([data sources](data-sources.md)). They do not
 replace a test on a VSPC server.
 
 `LiveClusterTests` reads a real cluster through the plugin and is skipped unless three variables are

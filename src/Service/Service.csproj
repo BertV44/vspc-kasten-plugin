@@ -23,6 +23,8 @@
     <PluginInheritsProductVersion>false</PluginInheritsProductVersion>
     <PluginVersion>0.2.0</PluginVersion>
     <PluginUseDb>false</PluginUseDb>
+    <!-- The SDK REST conventions (VSPC error body) for the hand-written controllers. No generated API. -->
+    <PluginWebUi>true</PluginWebUi>
 
     <!-- French UI texts reach the package through the fr localization bundle, listed in
          Locales/locales-manifest.json. The bundle builder reads them from the UI build. -->

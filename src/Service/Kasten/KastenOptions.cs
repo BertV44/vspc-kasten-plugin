@@ -14,6 +14,12 @@ public sealed class KastenOptions
     /// <summary>The window of the action summary, back from now.</summary>
     public int ActionsWindowHours { get; set; } = 24;
 
+    /// <summary>A newest Kasten report older than this is reported (Kasten writes one a day by default).</summary>
+    public int ReportMaxAgeHours { get; set; } = 48;
+
+    /// <summary>Clusters read at the same time by the status job.</summary>
+    public int ParallelReads { get; set; } = 4;
+
     public int MaxClusters { get; set; } = 50;
 
     /// <summary>Objects asked for in one list request (Kubernetes <c>limit</c>).</summary>

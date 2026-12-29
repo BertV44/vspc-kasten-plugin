@@ -1,11 +1,13 @@
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Http;
 using Veeam.VSPC.Plugin.SDK.Auth;
 using Veeam.VSPC.Plugin.SDK.Connections;
 using Veeam.VSPC.Plugin.SDK.Hosting;
 using Veeam.VSPC.Plugin.SDK.Http;
+using Veeam.VSPC.Plugin.SDK.Scheduling;
 using Veeam.VSPC.Plugin.SDK.Scoping;
+using Veeam.VSPC.Plugin.SDK.Status;
+using Veeam.VSPC.Plugin.SDK.WebUi;
 using VspcKastenPlugin;
 using VspcKastenPlugin.Kasten;
 
@@ -14,8 +16,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Registration with retry, mutual TLS on the plugin port, user identity from X-User-Uid on VSPC's
 // connection only, rotating file logs and the typed VSPC clients.
 builder.AddVspcPlugin();
-builder.Services.AddControllers()
-    .AddJsonOptions(json => json.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// MVC as VSPC expects it: Newtonsoft.Json with enums as strings and nulls left out, and every error in
+// the VSPC REST error body that the UI kit reads.
+builder.Services.AddVspcPluginRestConventions(typeof(Program).Assembly);
 
 // The SDK default policy also admits resellers. This plugin is for the provider's administrators only.
 builder.Services.AddAuthorization(options =>
@@ -45,6 +49,12 @@ builder.Services.AddSingleton<ClusterTrust>();
 builder.Services.AddSingleton<KastenApiClient>();
 builder.Services.AddSingleton<ClusterStatusReader>();
 
+// Every cluster is read on a schedule into a cache; the pages and the plugin card read the cache. An
+// operator changes the schedule under VspcPlugin:Jobs:ClusterStatusJob.
+builder.Services.AddSingleton<ClusterStatusCache>();
+builder.Services.AddPluginJob<ClusterStatusJob>(ClusterStatusJob.Interval, ClusterStatusJob.InitialDelay);
+builder.Services.AddSingleton<IPluginStatusSource, KastenStatusSource>();
+
 // The client for the cluster APIs. A short timeout and few attempts keep a status read inside the
 // 30 seconds that VSPC waits for a proxied request.
 builder.Services.AddVspcPluginHttpClient(KastenApiClient.HttpClientName, options =>
@@ -72,6 +82,12 @@ builder.Services.Configure<HttpClientFactoryOptions>(KastenApiClient.HttpClientN
     }));
 
 var app = builder.Build();
+
+// Before UseVspcPlugin, which serves /content and maps the service endpoints.
+app.UseForwardedCallGuard();
+
+// Before UseVspcPlugin: connects the logger that the error filter writes unhandled errors to.
+app.UseVspcPluginRestConventions();
 
 // Health, readiness, log download and local data purge, at the paths the generated manifest names.
 app.UseVspcPlugin();

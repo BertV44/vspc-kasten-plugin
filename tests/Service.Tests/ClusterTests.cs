@@ -15,6 +15,7 @@ namespace VspcKastenPlugin.Tests;
 internal static class Api
 {
     public const string Clusters = "/api/v1/kasten/clusters";
+    public const string Overview = "/api/v1/kasten/overview";
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -40,16 +41,28 @@ internal static class Api
         return (await response.Content.ReadFromJsonAsync<T>(Json))!;
     }
 
+    /// <summary>The single error of a VSPC REST error body.</summary>
+    public static async Task<ApiErrors.Error> ReadErrorAsync(this HttpResponseMessage response)
+    {
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadFromJsonAsync<ApiErrors.Body>(Json);
+        return Assert.Single(body!.Errors);
+    }
+
     public static async Task<ClusterSummary> CreateAsync(this PluginHost host, ClusterInput input)
     {
         using var response = await host.SendAsync(HttpMethod.Post, Clusters, PluginTestUsers.ProviderAdmin, input);
         return await response.ReadAsync<ClusterSummary>();
     }
 
-    public static async Task<ClusterStatus> StatusAsync(this PluginHost host, Guid id, Guid? user = null)
+    /// <summary>Reads the cluster now, through the refresh route.</summary>
+    public static async Task<ClusterStatus> StatusAsync(this PluginHost host, Guid id, Guid? user = null) =>
+        (await host.RefreshAsync(id, user)).Status!;
+
+    public static async Task<ClusterDetail> RefreshAsync(this PluginHost host, Guid id, Guid? user = null)
     {
-        using var response = await host.SendAsync(HttpMethod.Get, $"{Clusters}/{id}/status", user ?? PluginTestUsers.ProviderAdmin);
-        return await response.ReadAsync<ClusterStatus>();
+        using var response = await host.SendAsync(HttpMethod.Post, $"{Clusters}/{id}/refresh", user ?? PluginTestUsers.ProviderAdmin);
+        return await response.ReadAsync<ClusterDetail>();
     }
 }
 
@@ -61,7 +74,9 @@ public sealed class ClusterBoundaryTests(PluginHost host) : IClassFixture<Plugin
     public static TheoryData<string, string> Routes => new()
     {
         { "GET", Api.Clusters },
+        { "GET", Api.Overview },
         { "GET", $"{Some}/status" },
+        { "POST", $"{Some}/refresh" },
         { "POST", Api.Clusters },
         { "PUT", Some },
         { "DELETE", Some },
@@ -97,7 +112,9 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
         foreach (var user in new[] { PluginTestUsers.ResellerAdmin, PluginTestUsers.CompanyAdmin, TrustedPluginHost.ReadonlyOperator })
         {
             data.Add(user, "GET", Api.Clusters);
+            data.Add(user, "GET", Api.Overview);
             data.Add(user, "GET", $"{Some}/status");
+            data.Add(user, "POST", $"{Some}/refresh");
             data.Add(user, "POST", Api.Clusters);
             data.Add(user, "PUT", Some);
             data.Add(user, "DELETE", Some);
@@ -122,6 +139,18 @@ public sealed class ClusterRoleTests(TrustedPluginHost host) : IClassFixture<Tru
     {
         using var response = await host.SendAsync(new HttpMethod(method), Api.Clusters + suffix, TrustedPluginHost.ProviderOperator, method == "DELETE" ? null : Input);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_portal_operator_reads_the_overview()
+    {
+        var created = await host.CreateAsync(Input with { Name = "operator-overview", Endpoint = "https://api.operator-overview.example:6443" });
+
+        using var response = await host.SendAsync(HttpMethod.Get, Api.Overview, TrustedPluginHost.ProviderOperator);
+        var overview = await response.ReadAsync<List<ClusterOverview>>();
+        var row = Assert.Single(overview, cluster => cluster.Id == created.Id);
+        Assert.Equal(HealthState.Unknown, row.Health.State);
+        Assert.Null(row.CheckedAt);
     }
 
     [Fact]
@@ -199,10 +228,13 @@ public sealed class ClusterSettingsTests(TrustedPluginHost host) : IClassFixture
 
     [Theory]
     [MemberData(nameof(Invalid))]
-    public async Task Invalid_input_is_refused(ClusterInput input)
+    public async Task Invalid_input_is_refused_in_the_VSPC_error_body(ClusterInput input)
     {
         using var response = await host.SendAsync(HttpMethod.Post, Api.Clusters, PluginTestUsers.ProviderAdmin, input);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.ReadErrorAsync();
+        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+        Assert.Equal(400, error.Code);
     }
 
     [Fact]
@@ -224,6 +256,7 @@ public sealed class ClusterSettingsTests(TrustedPluginHost host) : IClassFixture
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
         using var status = await host.SendAsync(HttpMethod.Get, $"{Api.Clusters}/{created.Id}/status", PluginTestUsers.ProviderAdmin);
         Assert.Equal(HttpStatusCode.NotFound, status.StatusCode);
+        Assert.Equal("The cluster does not exist.", (await status.ReadErrorAsync()).Message);
         await host.Audit.Received().RecordAsync(Arg.Is<VspcAuditEvent>(e => e.Code == "cluster.created"), Arg.Any<CancellationToken>());
         await host.Audit.Received().RecordAsync(Arg.Is<VspcAuditEvent>(e => e.Code == "cluster.deleted"), Arg.Any<CancellationToken>());
     }

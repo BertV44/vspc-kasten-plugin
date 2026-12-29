@@ -11,7 +11,8 @@ clusters. Administrators only, read-only.
 - Reads the state of each cluster through the Kubernetes API: policies, location and infrastructure
   profiles, latest Kasten report (version, licensing, compliance) and recent run, backup and export
   actions.
-- Warns before a token expires.
+- Reads every cluster every 5 minutes and rates it Healthy, Warning or Critical, with the reasons.
+- Warns before a token expires, and shows on the VSPC plugin card when a cluster cannot be read.
 
 ## Requirements
 
@@ -23,6 +24,7 @@ clusters. Administrators only, read-only.
 - [Development and packaging](docs/development.md)
 - [Installation](docs/installation.md)
 - [Data sources](docs/data-sources.md)
+- [Health rules](docs/health-rules.md)
 - [SDK deviations](docs/sdk-deviations.md)
 
 ## License

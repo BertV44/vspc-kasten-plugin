@@ -25,6 +25,7 @@ public sealed class ClustersController(
     IPluginConnectionStore<KastenCluster> store,
     IPluginOwnerScopeAccessor owner,
     ClusterStatusReader reader,
+    ClusterStatusCache cache,
     IVspcAuditLog audit,
     IOptions<KastenOptions> options,
     TimeProvider time) : ControllerBase
@@ -42,11 +43,53 @@ public sealed class ClustersController(
         return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(Summarize)];
     }
 
+    /// <summary>Every cluster with its health from the last read. Reads no cluster.</summary>
+    [HttpGet("~/api/v1/kasten/overview")]
+    public async Task<IReadOnlyList<ClusterOverview>> Overview(CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var clusters = await store.ListAsync(OwnerUid, cancellationToken);
+        return [.. clusters.OrderBy(cluster => cluster.Name, StringComparer.OrdinalIgnoreCase).Select(cluster =>
+        {
+            var status = cache.Get(cluster.Id);
+            var token = TokenExpiry.Describe(cluster, options.Value, now);
+            var actions = status?.Actions.Where(summary => summary.ByState is not null).ToList();
+            return new ClusterOverview(
+                cluster.Id,
+                cluster.Name ?? string.Empty,
+                cluster.Endpoint ?? string.Empty,
+                token,
+                HealthOf(status, token, now),
+                status?.CheckedAt,
+                status?.Report.Latest?.K10Version,
+                status?.Policies.Items?.Count,
+                status?.Policies.Items?.Count(policy => policy.Paused),
+                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Failed")),
+                actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Complete")));
+        })];
+    }
+
+    /// <summary>The last read of a cluster. Reads no cluster.</summary>
     [HttpGet("{id:guid}/status")]
-    public async Task<ActionResult<ClusterStatus>> Status(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ClusterDetail>> Status(Guid id, CancellationToken cancellationToken)
     {
         var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
-        return cluster is null ? NotFound() : await reader.ReadAsync(cluster, cancellationToken);
+        return cluster is null ? NotFoundError() : Detail(cluster, cache.Get(id));
+    }
+
+    /// <summary>Reads the cluster now (within 25 seconds) and keeps the result. Changes nothing on the cluster.</summary>
+    [HttpPost("{id:guid}/refresh")]
+    public async Task<ActionResult<ClusterDetail>> Refresh(Guid id, CancellationToken cancellationToken)
+    {
+        var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
+        if (cluster is null)
+        {
+            return NotFoundError();
+        }
+
+        var status = await reader.ReadAsync(cluster, cancellationToken);
+        cache.Set(status);
+        return Detail(cluster, status);
     }
 
     [HttpPost]
@@ -56,18 +99,18 @@ public sealed class ClustersController(
         var existing = await store.ListAsync(OwnerUid, cancellationToken);
         if (existing.Count >= options.Value.MaxClusters)
         {
-            return BadRequest($"At most {options.Value.MaxClusters} clusters.");
+            return ApiErrors.BadRequest($"At most {options.Value.MaxClusters} clusters.");
         }
 
         if (string.IsNullOrWhiteSpace(input.Token))
         {
-            return BadRequest("Enter the token.");
+            return ApiErrors.BadRequest("Enter the token.");
         }
 
         var cluster = new KastenCluster { Id = Guid.NewGuid() };
         if (Apply(cluster, input, existing) is { } problem)
         {
-            return BadRequest(problem);
+            return ApiErrors.BadRequest(problem);
         }
 
         await store.SaveAsync(OwnerUid, cluster, cancellationToken);
@@ -82,7 +125,7 @@ public sealed class ClustersController(
         var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
         if (cluster is null)
         {
-            return NotFound();
+            return NotFoundError();
         }
 
         var others = (await store.ListAsync(OwnerUid, cancellationToken)).Where(other => other.Id != id).ToList();
@@ -90,15 +133,16 @@ public sealed class ClustersController(
         var ca = cluster.CaCertificatePem;
         if (Apply(cluster, input, others) is { } problem)
         {
-            return BadRequest(problem);
+            return ApiErrors.BadRequest(problem);
         }
 
         if (string.IsNullOrWhiteSpace(input.Token) && (cluster.Endpoint != endpoint || cluster.CaCertificatePem != ca))
         {
-            return BadRequest("The address or the CA changed: enter the token again.");
+            return ApiErrors.BadRequest("The address or the CA changed: enter the token again.");
         }
 
         await store.SaveAsync(OwnerUid, cluster, cancellationToken);
+        cache.Remove(id);
         await RecordAsync("cluster.updated", "Changed", cluster, cancellationToken);
         return Summarize(cluster);
     }
@@ -110,12 +154,26 @@ public sealed class ClustersController(
         var cluster = await store.GetAsync(OwnerUid, id, cancellationToken);
         if (cluster is null)
         {
-            return NotFound();
+            return NotFoundError();
         }
 
         await store.DeleteAsync(OwnerUid, id, cancellationToken);
+        cache.Remove(id);
         await RecordAsync("cluster.deleted", "Removed", cluster, cancellationToken);
         return NoContent();
+    }
+
+    private static ObjectResult NotFoundError() => ApiErrors.NotFound("The cluster does not exist.");
+
+    private ClusterHealth HealthOf(ClusterStatus? status, TokenInfo token, DateTimeOffset now) =>
+        status is null
+            ? new ClusterHealth(HealthState.Unknown, [])
+            : ClusterHealthRules.Evaluate(status, token, options.Value, now);
+
+    private ClusterDetail Detail(KastenCluster cluster, ClusterStatus? status)
+    {
+        var summary = Summarize(cluster);
+        return new ClusterDetail(summary, HealthOf(status, summary.Token, time.GetUtcNow()), status);
     }
 
     private ClusterSummary Summarize(KastenCluster cluster) => new(

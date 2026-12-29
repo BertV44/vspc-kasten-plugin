@@ -80,9 +80,20 @@ Delete the token file once it is entered in the plugin.
 ## Add a cluster to the plugin
 
 Only a Portal Administrator can add, change or remove a cluster; a Portal Operator can read them. There
-is no page for it yet (step 5): the routes are `POST /api/v1/kasten/clusters`,
-`PUT /api/v1/kasten/clusters/{id}` and `DELETE /api/v1/kasten/clusters/{id}`, with the body
-`{"name", "endpoint", "kastenNamespace", "token", "caCertificatePem"}`.
+is no page for it yet (step 5). The routes, below `/plugins/cd6578cd-c57d-4e27-a492-5acdd8d763bf` on
+the portal:
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/v1/kasten/clusters` | Administrator, Operator | The clusters, without tokens |
+| `GET /api/v1/kasten/overview` | Administrator, Operator | Each cluster with its health from the last read ([health rules](health-rules.md)) |
+| `GET /api/v1/kasten/clusters/{id}/status` | Administrator, Operator | The last read of a cluster, in detail |
+| `POST /api/v1/kasten/clusters/{id}/refresh` | Administrator, Operator | Reads the cluster now. Changes nothing on the cluster |
+| `POST /api/v1/kasten/clusters` | Administrator | Adds a cluster |
+| `PUT /api/v1/kasten/clusters/{id}` | Administrator | Changes a cluster |
+| `DELETE /api/v1/kasten/clusters/{id}` | Administrator | Removes a cluster from the plugin |
+
+The body of `POST` and `PUT` is `{"name", "endpoint", "kastenNamespace", "token", "caCertificatePem"}`.
 
 - `endpoint` is `https://host:port` with no path.
 - `caCertificatePem` is optional. Without it, the server certificate must chain to the trust store of

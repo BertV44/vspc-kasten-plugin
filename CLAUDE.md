@@ -38,6 +38,9 @@ Administrators only, strictly read-only. Community project, not supported by Vee
   `docs/data-sources.md`.
 - Clusters are SDK connections (token `[PluginSecret]`), not settings. SDK connection routes are not
   mapped. Cluster changes: Portal Administrator only. Clusters are excluded from configuration backup.
+- Clusters are read by an SDK job into an in-memory cache; pages and the plugin card read the cache.
+  Health rules: `docs/health-rules.md`. The plugin card reports plugin problems only, not backup state.
+- No alarms in V1.
 - TLS to clusters: CA saved per cluster (no SDK thumbprint pin), redirects off, GET-only guard.
 - Plugin ID `cd6578cd-c57d-4e27-a492-5acdd8d763bf` (same UUID as `CD6578CDC57D4E27A4925ACDD8D763BF`,
   never change), package ID `VspcKastenPlugin`, plugin name `Kasten K10`, port 33927.
@@ -46,8 +49,8 @@ Administrators only, strictly read-only. Community project, not supported by Vee
 
 1. Plan (approved)
 2. Hosting proof (ported to SDK 9.4, built and tested locally, awaiting a VSPC 9.4 test server)
-3. Data proof (built, tested on the lab cluster oc01, awaiting approval)
-4. Backend
+3. Data proof (approved)
+4. Backend (approved)
 5. UI
 6. Package and documentation
 
