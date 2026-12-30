@@ -73,7 +73,7 @@ describe('ClusterPanel', () => {
         expect(view.getByText('https://api.prod-paris.example:6443')).toBeInTheDocument();
         expect(view.getByText('9.0.13')).toBeInTheDocument();
         expect(view.getByText('Complete 118, Failed 2')).toBeInTheDocument();
-        expect(view.getByText('READ_ERROR_FORBIDDEN (HTTP 403)')).toBeInTheDocument();
+        expect(view.getAllByText('READ_ERROR_FORBIDDEN (HTTP 403)').length).toBeGreaterThan(0);
     });
 
     it('says so when the details stand on the last recorded read, with its time and version and no sections', async () => {

@@ -1,0 +1,15 @@
+{
+    "version": "9.4.0.0",
+    "title": "Summary",
+    "internals": [
+        {
+            "roles": ["PortalAdministrator", "PortalOperator"],
+            "location": {
+                "pathFromRoot": ["", "home"],
+                "pagePath": "kastenSummary"
+            },
+            "groupId": "KastenK10",
+            "groupTitle": "Kasten K10"
+        }
+    ]
+}

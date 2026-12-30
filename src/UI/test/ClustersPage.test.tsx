@@ -72,6 +72,20 @@ describe('ClustersPage', () => {
         }
     });
 
+    it('shows the licensed nodes of a cluster against its limit, and nothing without a count', () => {
+        const cell = columns(translation.t as never).find(column => column.id === 'nodeCount')!.cell as (row: unknown) => React.ReactNode;
+
+        expect(cell({ nodeCount: 1, nodeLimit: 505 })).toBe('NODES_OF_LIMIT');
+        expect(cell({ nodeCount: null })).toBeNull();
+    });
+
+    it('tells the licensed nodes in use over every cluster above the grid', async () => {
+        const view = renderInShell(<ClustersPage />);
+        await waitFor(() => expect(view.getByText('NODES_TOTAL')).toBeInTheDocument());
+        // The one row has no node count.
+        expect(view.getByText('NODES_MISSING')).toBeInTheDocument();
+    });
+
     // The grid draws no rows in jsdom, so the cell of the column is rendered by itself.
     it('marks a last read that comes from the history', () => {
         const cell = columns(translation.t as never).find(column => column.id === 'checkedAt')!.cell as (row: unknown) => React.ReactElement;

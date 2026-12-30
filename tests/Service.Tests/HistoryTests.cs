@@ -280,6 +280,8 @@ public sealed class HistoryTests(TrustedPluginHost host) : IClassFixture<Trusted
         Assert.Equal(HealthState.Critical, row.Health.State);
         Assert.Equal([HealthReason.ActionsFailed, HealthReason.ProfileInvalid], row.Health.Reasons);
         Assert.Equal(("9.0.13", 3, 1, 1, 9), (row.K10Version, row.PolicyCount, row.PausedPolicyCount, row.FailedActions, row.CompletedActions));
+        // The history does not keep the license: no node count until the first read.
+        Assert.Equal((null, null), (row.NodeCount, row.NodeLimit));
         Assert.Empty(host.Alarms.ReceivedCalls());
 
         // A read puts the cache back, and the row is live again.

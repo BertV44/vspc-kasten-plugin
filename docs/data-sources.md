@@ -57,7 +57,7 @@ a namespaced path: the read-only guard refuses it).
 | RestorePoint `metadata.creationTimestamp`, `status.scheduledTime`, `status.actionTime` | restorepoints | Yes (9.0.13) | RFC 3339. The plugin takes `actionTime` as the time of the restore point, else `creationTimestamp`. `spec` holds only `restorePointContentRef` |
 | Report `spec.reportTimestamp` | [reports](https://docs.kasten.io/latest/api/reports/) | Yes | Used to pick the newest report |
 | Report `results.general.k10Version`, `clusterName` | reports | Yes | |
-| Report `results.licensing.status`, `type`, `nodeCount`, `nodeLimit`, `expiry` | reports | Yes | `expiry` was null, `type` empty |
+| Report `results.licensing.status`, `type`, `nodeCount`, `nodeLimit`, `expiry` | reports | Yes | `expiry` was null, `type` empty. `nodeCount` (1) and `nodeLimit` (505) feed the Nodes column and the node totals. A total over several clusters is not tested: the lab has one |
 | Report `results.compliance.*Count` | reports | Yes | |
 
 The Report resource is in **developer preview** according to the Kasten documentation: its schema may

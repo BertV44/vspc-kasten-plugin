@@ -18,8 +18,11 @@ screenshots of VSPC.
 Open the plugin from its card on the Plugins page of VSPC. The menu of the plugin has two pages:
 Clusters and Settings.
 
-The Home menu of the portal also has an entry, Kasten K10, in the Monitoring group. It shows how many
-clusters are Healthy, Warning, Critical and Unknown, and a link that opens the plugin.
+The Home menu of the portal also has its own group, Kasten K10, at the bottom, with one entry, Summary. At the top, the
+clusters to look at first (Critical, then Warning, each with its first reason), the failed actions of the
+last 24 hours, and the number of clusters, tokens to renew, paused policies and licensed nodes in use. Below,
+how many clusters are Healthy, Warning, Critical and Unknown, the license consumption, and a link that opens
+the plugin.
 
 ## The Clusters page
 
@@ -33,9 +36,13 @@ One row per cluster, the worst health first:
 | Reasons | Why the cluster is not healthy |
 | Kasten version | From the latest Kasten report of the cluster |
 | Policies | The number of policies, and how many are paused |
+| Nodes | Nodes counted by the Kasten license, against its limit, from the latest Kasten report (so up to a day old). Empty without a report, and on a row "from history" |
 | Failed, Completed (24 h) | Run, backup and export actions of the last 24 hours |
 | Token | Valid, expires soon (14 days) or expired, with the expiry date |
 | Last read | When the plugin last read the cluster. Right after the service starts, the last recorded read, marked "from history", until the first new read |
+
+Above the grid, a line adds the licensed nodes in use over every cluster, and says how many clusters have no
+count. Only the counts are added: each Kasten license is separate, so the limits are not.
 
 The plugin reads every cluster every 5 minutes, and the page updates itself every minute. **Refresh**
 reads the selected cluster at once. The API address is a hidden column: show it with the column chooser.

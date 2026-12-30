@@ -12,15 +12,6 @@
             "groupId": "Catalog",
             "groupTitle": "PLUGIN_LIBRARY",
             "groupKey": "kastenK10"
-        },
-        {
-            "roles": ["PortalAdministrator", "PortalOperator"],
-            "location": {
-                "pathFromRoot": ["", "home"],
-                "pagePath": "kastenSummary"
-            },
-            "groupId": "Monitoring",
-            "groupKey": "MONITORING"
         }
     ]
 }

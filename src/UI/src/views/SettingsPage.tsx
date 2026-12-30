@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, NOTEBAR_STATUS, STACK_DIRECTION, STACK_GAP, StackView, Text, Toggle } from '@veeam/components';
+import { Button, NOTEBAR_STATUS, STACK_DIRECTION, STACK_GAP, StackView, Toggle } from '@veeam/components';
 import { Heading, NoteBarSh, PortalSpinner, useGlobalAppData } from '@veeam-vspc/shared/components';
 import { observer } from 'mobx-react-lite';
 import { useTranslation } from 'react-i18next';
 
 import { errorMessage, useKastenApi } from '../api';
 import type { PluginSettings } from '../api';
+import { HelpText, Panel } from './Panel';
 
 interface Note {
     status: NOTEBAR_STATUS;
@@ -70,26 +71,28 @@ export const SettingsPage: React.FC = observer(() => {
                 <>
                     {!canChange && <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.SETTINGS_READ_ONLY)}</NoteBarSh>}
 
-                    <Heading level={2}>{t($ => $.SUMMARY_EMAIL)}</Heading>
-                    <Toggle
-                        value={settings.summaryEmailEnabled}
-                        disabled={!canChange || busy}
-                        onChange={summaryEmailEnabled => setSettings({ ...settings, summaryEmailEnabled })}
-                    >
-                        {t($ => $.SUMMARY_EMAIL_ENABLED)}
-                    </Toggle>
-                    <Text>{t($ => $.SUMMARY_EMAIL_HELP)}</Text>
-                    <Toggle
-                        value={settings.summaryEmailOnlyWithProblems}
-                        disabled={!canChange || busy || !settings.summaryEmailEnabled}
-                        onChange={summaryEmailOnlyWithProblems => setSettings({ ...settings, summaryEmailOnlyWithProblems })}
-                    >
-                        {t($ => $.SUMMARY_EMAIL_ONLY_PROBLEMS)}
-                    </Toggle>
-                    <Text>{t($ => $.SUMMARY_EMAIL_ONLY_PROBLEMS_HELP)}</Text>
+                    <Panel>
+                        <Heading level={2}>{t($ => $.SUMMARY_EMAIL)}</Heading>
+                        <Toggle
+                            value={settings.summaryEmailEnabled}
+                            disabled={!canChange || busy}
+                            onChange={summaryEmailEnabled => setSettings({ ...settings, summaryEmailEnabled })}
+                        >
+                            {t($ => $.SUMMARY_EMAIL_ENABLED)}
+                        </Toggle>
+                        <HelpText>{t($ => $.SUMMARY_EMAIL_HELP)}</HelpText>
+                        <Toggle
+                            value={settings.summaryEmailOnlyWithProblems}
+                            disabled={!canChange || busy || !settings.summaryEmailEnabled}
+                            onChange={summaryEmailOnlyWithProblems => setSettings({ ...settings, summaryEmailOnlyWithProblems })}
+                        >
+                            {t($ => $.SUMMARY_EMAIL_ONLY_PROBLEMS)}
+                        </Toggle>
+                        <HelpText>{t($ => $.SUMMARY_EMAIL_ONLY_PROBLEMS_HELP)}</HelpText>
+                    </Panel>
 
                     {settings.features.perPolicyAlarms && (
-                        <>
+                        <Panel>
                             <Heading level={2}>{t($ => $.PER_POLICY_ALARMS)}</Heading>
                             <Toggle
                                 value={settings.perPolicyAlarmsEnabled}
@@ -98,12 +101,12 @@ export const SettingsPage: React.FC = observer(() => {
                             >
                                 {t($ => $.PER_POLICY_ALARMS_ENABLED)}
                             </Toggle>
-                            <Text>{t($ => $.PER_POLICY_ALARMS_HELP)}</Text>
-                        </>
+                            <HelpText>{t($ => $.PER_POLICY_ALARMS_HELP)}</HelpText>
+                        </Panel>
                     )}
 
                     {settings.features.billing && (
-                        <>
+                        <Panel>
                             <Heading level={2}>{t($ => $.BILLING)}</Heading>
                             <Toggle
                                 value={settings.billingEnabled}
@@ -112,8 +115,8 @@ export const SettingsPage: React.FC = observer(() => {
                             >
                                 {t($ => $.BILLING_ENABLED)}
                             </Toggle>
-                            <Text>{t($ => $.BILLING_HELP)}</Text>
-                        </>
+                            <HelpText>{t($ => $.BILLING_HELP)}</HelpText>
+                        </Panel>
                     )}
 
                     {canChange && (

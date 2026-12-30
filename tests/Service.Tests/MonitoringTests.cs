@@ -78,8 +78,10 @@ public sealed class StatusJobTests(TrustedPluginHost host) : IClassFixture<Trust
             reachable.Health.Reasons);
         Assert.Equal(("9.0.13", 3, 1, 1), (reachable.K10Version, reachable.PolicyCount, reachable.PausedPolicyCount, reachable.FailedActions));
         Assert.NotNull(reachable.CheckedAt);
+        Assert.Equal((1L, 505L), (reachable.NodeCount, reachable.NodeLimit));
         var unreachable = overview.Single(row => row.Id == bad.Id);
         Assert.Equal([HealthReason.ClusterUnreadable], unreachable.Health.Reasons);
+        Assert.Equal((null, null), (unreachable.NodeCount, unreachable.NodeLimit));
 
         // The card: the unreadable cluster and the token to renew, not the failed backup on the cluster.
         // Each cluster has an alarm that VSPC took, which tells these issues: ConfigurationFailed, so that
@@ -265,7 +267,7 @@ public sealed class UiContractTests(TrustedPluginHost host) : IClassFixture<Trus
         using var overviewResponse = await host.SendAsync(HttpMethod.Get, Api.Overview, PluginTestUsers.ProviderAdmin);
         using var overview = System.Text.Json.JsonDocument.Parse(await overviewResponse.Content.ReadAsStringAsync());
         var row = overview.RootElement.EnumerateArray().Single(item => At(item, "id").GetString() == created.Id.ToString());
-        foreach (var name in new[] { "name", "endpoint", "checkedAt", "k10Version", "policyCount", "pausedPolicyCount", "failedActions", "completedActions" })
+        foreach (var name in new[] { "name", "endpoint", "checkedAt", "k10Version", "policyCount", "pausedPolicyCount", "failedActions", "completedActions", "nodeCount", "nodeLimit" })
         {
             At(row, name);
         }

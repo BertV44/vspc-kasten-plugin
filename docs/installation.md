@@ -161,11 +161,11 @@ token, and Save: the next read (or Refresh) gives its state. Not verified on a V
   toggles ([billing](user-guide.md#settings): off by default, the provider sets prices in the VSPC
   subscription plans). The billing job `BillingUsageJob` runs at 01:30 UTC every day (change it with
   `VspcPlugin:Jobs:BillingUsageJob:Cron`).
-- **Home menu**. The portal lists an entry, Kasten K10, in its Home menu, at the end of the Monitoring
-  group, for the Portal Administrator and the Portal Operator. It opens the plugin's summary page in a
+- **Home menu**. The portal lists a group, Kasten K10, at the bottom of its Home menu, with one entry,
+  Summary, for the Portal Administrator and the Portal Operator. It opens the plugin's summary page in a
   frame: the clusters counted by health state, and a link that opens the plugin window. The entry comes from
-  `layout-config/page-config.json` (second entry, `pathFromRoot` `["", "home"]`, `pagePath`
-  `kastenSummary`) and is read when the portal starts and when the plugin list changes.
+  `layout-config/summary-page-config.json` (`pathFromRoot` `["", "home"]`, `pagePath` `kastenSummary`,
+  `groupId` `KastenK10`) and is read when the portal starts and when the plugin list changes.
 - **Summary e-mail**. Off by default. The job `SummaryEmailJob` runs at 07:00 UTC every day (change it with
   `VspcPlugin:Jobs:SummaryEmailJob:Cron`; a cron job that missed an occurrence while the service was down
   runs once at start). It asks VSPC whether e-mail can be sent (mail server, sender, notifications on), and
@@ -215,7 +215,7 @@ Record the result of each check, with the VSPC version.
 | Clusters page as a company user | No access |
 | Add a cluster with its token and CA | Health "Not read yet", then a state within 5 minutes, or at once with Refresh |
 | Edit with a new address and no token | Refused: "enter the token again" |
-| Home menu as Portal Administrator and Portal Operator | An entry Kasten K10 in the Monitoring group, the counts per health state, the link opens the plugin window |
+| Home menu as Portal Administrator and Portal Operator | A group Kasten K10 at the bottom with the entry Summary, the counts per health state, the link opens the plugin window |
 | Home menu as another role | No entry |
 | Settings page as Portal Administrator, then Operator | Toggles and Save, then the same toggles read-only with no Save |
 | Summary e-mail on, a Critical cluster, `Cron` set to a near time | One e-mail to the portal administrators with the counts and the table |

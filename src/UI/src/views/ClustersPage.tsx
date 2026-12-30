@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { MODAL_VIEW, NOTEBAR_STATUS, SPACE_FILL, STACK_ALIGN, STACK_DIRECTION, STACK_GAP, StackView, Text, TOOLBAR_ITEM_TYPE, useModal } from '@veeam/components';
 import { Add, ArrowRefresh, Delete, Edit, InfoCircle } from '@veeam/icons';
 import { Grid, GridColumnJustify, GridSortDirections, NoteBarSh, SortingMode, ToolbarSh, useGlobalAppData, useGlobalServices, useGridApi } from '@veeam-vspc/shared/components';
@@ -13,6 +13,7 @@ import type { ClusterOverview } from '../api';
 import { ClusterDialog } from './ClusterDialog';
 import { ClusterPanel } from './ClusterPanel';
 import { companyLabel } from './cluster-form';
+import { NodeTotalsLine } from './NodeTotals';
 import { DateText, HealthLine, reasonText, TokenLine } from './status';
 
 // The overview holds every cluster (at most 50, MaxClusters in the service): the grid sorts in the browser.
@@ -41,6 +42,14 @@ export const columns = (t: TFunction): GridColumnProps<ClusterOverview>[] => [
         cell: row => (row.policyCount == null ? null : t($ => $.POLICIES_WITH_PAUSED, { total: row.policyCount, paused: row.pausedPolicyCount ?? 0 })),
         sorterFn: (a, b) => (a.policyCount ?? -1) - (b.policyCount ?? -1),
         width: 140,
+    },
+    {
+        id: 'nodeCount',
+        title: t($ => $.COLUMN_NODES),
+        cell: row => (row.nodeCount == null ? null : t($ => $.NODES_OF_LIMIT, { used: row.nodeCount, limit: row.nodeLimit ?? '-' })),
+        sorterFn: (a, b) => (a.nodeCount ?? -1) - (b.nodeCount ?? -1),
+        justify: GridColumnJustify.Right,
+        width: 120,
     },
     {
         id: 'failedActions',
@@ -152,6 +161,8 @@ export const ClustersPage: React.FC = () => {
     const { t } = useTranslation();
     const api = useKastenApi();
     const gridApi = useRef<GridStore<ClusterOverview, unknown, unknown>>(undefined);
+    // The rows of the last load, for the node total above the grid.
+    const [rows, setRows] = useState<ClusterOverview[]>();
     const reload = () => gridApi.current?.reloadGrid(true);
 
     const [dialog, dialogActions] = useModal<ClusterOverview>({
@@ -166,6 +177,7 @@ export const ClustersPage: React.FC = () => {
         // The Grid fills the rest of the page and scrolls its rows itself.
         <StackView direction={STACK_DIRECTION.column} gap={STACK_GAP.s} spaceFill={SPACE_FILL.all}>
             <NoteBarSh status={NOTEBAR_STATUS.info} compact>{t($ => $.COMMUNITY_NOTICE)}</NoteBarSh>
+            {rows && rows.length > 0 && <NodeTotalsLine rows={rows} />}
             <Grid
                 stateId='KastenPlugin.Clusters' // the key of each user's saved columns and sort: never change it
                 api={gridApi}
@@ -184,7 +196,10 @@ export const ClustersPage: React.FC = () => {
                     }
                 }}
                 // true: the grid has no place of its own for a failed load, so the portal tells it.
-                data={() => api.getOverview(true).then(rows => ({ data: rows, meta: { pagingInfo: { total: rows.length } } }))}
+                data={() => api.getOverview(true).then(next => {
+                    setRows(next);
+                    return { data: next, meta: { pagingInfo: { total: next.length } } };
+                })}
                 toolbar={
                     <ClusterToolbar
                         onAdd={() => dialogActions.activate()}

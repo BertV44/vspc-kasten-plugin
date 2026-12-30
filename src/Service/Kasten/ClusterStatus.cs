@@ -112,6 +112,9 @@ public sealed record ActionFailure(
 /// <param name="FailedActions">Failed run, backup and export actions in the window.</param>
 /// <param name="CompletedActions">Completed run, backup and export actions in the window.</param>
 /// <param name="CompanyUid">The VSPC company the cluster is linked to, with its name and whether VSPC no longer knows it (see <see cref="ClusterSummary"/>).</param>
+/// <param name="NodeCount">Nodes counted by the license, from the latest Kasten report (<c>licensing.nodeCount</c>), so as old
+/// as that report. Null without a report, and on a row from the history, which does not keep it.</param>
+/// <param name="NodeLimit">Nodes the license allows (<c>licensing.nodeLimit</c>), with the same limits.</param>
 public sealed record ClusterOverview(
     Guid Id,
     string Name,
@@ -127,7 +130,9 @@ public sealed record ClusterOverview(
     bool FromHistory = false,
     Guid? CompanyUid = null,
     string? CompanyName = null,
-    bool CompanyUnknown = false);
+    bool CompanyUnknown = false,
+    long? NodeCount = null,
+    long? NodeLimit = null);
 
 /// <param name="Status">The last read of the cluster, with its health; null before the first read, and null when the
 /// detail stands on the history (<paramref name="FromHistory"/>), which keeps counts only, not the details.</param>

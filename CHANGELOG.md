@@ -3,6 +3,25 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
+## 0.6.0
+
+A group of its own in the Home menu, licensed nodes, and a layout after the Config Drift plugin. No new
+dependency, no new database migration, no new cluster permission.
+
+- Home menu: the summary page moves from the Monitoring group to a group of its own, Kasten K10, at the
+  bottom of the menu, as the entry Summary (`layout-config/summary-page-config.json`, `groupId`
+  `KastenK10`). Same roles, same page.
+- Licensed nodes: the overview carries `nodeCount` and `nodeLimit` from the latest Kasten report
+  (`results.licensing`). The Clusters page has a Nodes column ("1 of 505") and a line above the grid with the
+  nodes in use over every cluster and the clusters without a count. The summary page has a License
+  consumption widget with the same total. Only the counts are added, not the limits. The read history does
+  not keep the license (no new migration): a row from the history has no count until the first read.
+- Layout, after the Config Drift plugin: the summary page starts with three cards (the clusters to look at,
+  Critical then Warning with their first reason; the failed actions of the last 24 hours; the number of
+  clusters, tokens to renew, paused policies and nodes in use), then the health and license widgets side by
+  side. The Settings page puts each group in a white panel, with the help in smaller grey text at a
+  readable width. Only the browser changes: the cards read the same overview.
+
 ## 0.5.1
 
 Hardening from independent reviews. No new feature, no new dependency, no new database migration.

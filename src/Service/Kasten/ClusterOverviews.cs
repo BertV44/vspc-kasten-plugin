@@ -71,7 +71,9 @@ public sealed class ClusterOverviews(
                 actions?.Sum(summary => summary.ByState!.GetValueOrDefault("Complete")),
                 CompanyUid: cluster.CompanyUid,
                 CompanyName: companyName,
-                CompanyUnknown: companyUnknown);
+                CompanyUnknown: companyUnknown,
+                NodeCount: status?.Report.Latest?.Licensing?.NodeCount,
+                NodeLimit: status?.Report.Latest?.Licensing?.NodeLimit);
         })];
     }
 }

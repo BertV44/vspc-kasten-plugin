@@ -77,6 +77,9 @@ export interface ClusterOverview extends ClusterCompany {
     pausedPolicyCount?: number | null;
     failedActions?: number | null;
     completedActions?: number | null;
+    /** Nodes counted by the license and allowed by it, from the latest Kasten report. Null without a report and on a row from the history. */
+    nodeCount?: number | null;
+    nodeLimit?: number | null;
     /** True when the row is the last recorded read, because the service has not read the cluster since it started. */
     fromHistory: boolean;
 }
