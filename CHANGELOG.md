@@ -3,6 +3,11 @@
 Versions of the package (`PluginVersion` in `src/Service/Service.csproj`). VSPC installs a version only
 when it is higher than the installed one.
 
+## Unreleased
+
+- Documentation: the README and the user guide show screenshots of VSPC 9.4 with the lab cluster oc01
+  (`docs/images/`). The static mockup (`mockup/`) is removed.
+
 ## 0.6.0
 
 A group of its own in the Home menu, licensed nodes, and a layout after the Config Drift plugin. No new

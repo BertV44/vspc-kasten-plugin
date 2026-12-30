@@ -49,8 +49,8 @@ Administrators only, strictly read-only. Community project, not supported by Vee
   healthy or removed. Knowledge texts in English. No update stream listener: the next read reopens an
   alarm resolved while its problem lasts.
 - UI component tests use Testing Library (approved dev dependency), in jsdom.
-- README names the author: Bertrand Castagnet (BertV44). `mockup/` holds a static mockup and its PNG
-  captures, with illustrative data; it is not the UI and must say so.
+- README names the author: Bertrand Castagnet (BertV44). The pictures in `docs/images/` are screenshots
+  of VSPC 9.4 with the lab cluster oc01, cropped below the portal header. The static mockup is removed.
 - TLS to clusters: CA saved per cluster (no SDK thumbprint pin), redirects off, GET-only guard.
 - Company link: a cluster may be linked to one VSPC company (`companyUid`). It sets the organization of the cluster
   and policy alarms and of the audit events, and is the company billing reports for. It never changes who sees

@@ -7,9 +7,14 @@ clusters. For the Portal Administrator and the Portal Operator of the provider, 
 
 Author: Bertrand Castagnet ([BertV44](https://github.com/BertV44)).
 
-![The Clusters page (mockup)](mockup/clusters.png)
+![The summary in the Home menu of VSPC](docs/images/summary.png)
 
-*Mockup with illustrative data, not a screenshot of VSPC. More views in [mockup/](mockup/README.md).*
+*Screenshots of VSPC 9.4 with the lab cluster oc01 (OpenShift 4.22, Kasten 9.0.13). More in the
+[user guide](docs/user-guide.md).*
+
+| Clusters | Details of a cluster |
+|---|---|
+| ![The Clusters page](docs/images/clusters.png) | ![The details panel](docs/images/details.png) |
 
 ## What it does
 

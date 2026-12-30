@@ -4,8 +4,8 @@ The Kasten K10 plugin shows, in Veeam Service Provider Console, the state of the
 that the provider operates. It reads the clusters and never changes them. Community plugin, not
 supported by Veeam.
 
-The pictures on this page come from the [mockup](../mockup/README.md): illustrative data, not
-screenshots of VSPC.
+The pictures on this page are screenshots of VSPC 9.4 with the lab cluster oc01 (OpenShift 4.22,
+Kasten 9.0.13).
 
 ## Who sees what
 
@@ -24,9 +24,11 @@ last 24 hours, and the number of clusters, tokens to renew, paused policies and 
 how many clusters are Healthy, Warning, Critical and Unknown, the license consumption, and a link that opens
 the plugin.
 
+![The summary in the Home menu](images/summary.png)
+
 ## The Clusters page
 
-![The Clusters page](../mockup/clusters.png)
+![The Clusters page](images/clusters.png)
 
 One row per cluster, the worst health first:
 
@@ -49,7 +51,7 @@ reads the selected cluster at once. The API address is a hidden column: show it 
 
 ## The details of a cluster
 
-![The details panel](../mockup/details.png)
+![The details panel](images/details.png)
 
 Double-click a row, or select it and click **Details**. The panel shows:
 
@@ -87,7 +89,7 @@ because no chart of the UI kit was checked on a VSPC page for a time series.
 
 ## Add, edit or remove a cluster
 
-![The Add cluster dialog](../mockup/add.png)
+![The Add cluster dialog](images/add.png)
 
 Portal Administrator only. Prepare the cluster first ([installation](installation.md#prepare-each-kasten-cluster)):
 a read-only ServiceAccount, its token and the CA of the API server.
@@ -151,6 +153,8 @@ token saved", and the plugin card reports it. The plugin does not read it, and R
 refused until it has a token. Choose Edit, enter the token of the ServiceAccount, and Save.
 
 ## Settings
+
+![The Settings page](images/settings.png)
 
 The Settings page holds the **Summary e-mail**, the **policy alarms** (see Alarms) and **Billing**.
 
